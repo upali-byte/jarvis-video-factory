@@ -29,7 +29,7 @@ jobs:
         with:
           name: museum-test
           path: out/
-          retention-days: 1
+          retention-days: 3
   configuration:
     if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

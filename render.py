@@ -43,7 +43,7 @@ def render(data,images,neural=True):
     for i,(words,img) in enumerate(zip(data['lines'],images,strict=True)):
         wav=f'{i}.wav'
         if neural:
-            run('python','-m','piper','-m','en_US-ljspeech-medium','-f',wav,input=words+'\n',text=True)
+            run('python','-m','piper','-m','en_US-ljspeech-medium','--length-scale','1.10','-f',wav,input=words+'\n',text=True)
         else:
             Path('spoken.txt').write_text(words)
             ff('-f','lavfi','-i','flite=textfile=spoken.txt:voice=slt',wav)
@@ -52,8 +52,8 @@ def render(data,images,neural=True):
         target=max(90,min(120,n))
         if neural and n!=target:
             # Modest tempo adjustment. Reject extreme edits.
-            speed=(n-3)/(target-3)
-            if not 0.70<=speed<=1.32:
+            speed=max(.88,(n-3)/(target-3))
+            if speed>1.32:
                 raise ValueError('Narration needs a rewrite')
             ff('-i',wav,'-af',f'atempo={speed}',f'paced{i}.wav')
             wav=f'paced{i}.wav'

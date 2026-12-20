@@ -7,6 +7,9 @@ on:
     branches: [main]
     paths: [.github/workflows/telegram-check.yml]
 permissions: {}
+concurrency:
+  group: channel-operations
+  cancel-in-progress: false
 jobs:
   connection:
     if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.CHANNEL_ENABLED == '')
@@ -30,7 +33,17 @@ jobs:
               sys.exit(1)
           if not re.fullmatch(r'[0-9]+:[a-zA-Z0-9_-]{25,100}',token):
               sys.exit('Invalid token format')
+          import time, urllib.error, http.client
           def api(method,body=None):
+              for attempt in range(3):
+                  try:
+                      return request(method,body)
+                  except (urllib.error.URLError, TimeoutError, http.client.RemoteDisconnected) as err:
+                      print('Network stage',method,type(err).__name__,getattr(err,'code',0))
+                      if method=='sendMessage' or attempt==2 or 400<=getattr(err,'code',0)<500:
+                          raise
+                      time.sleep(2**attempt)
+          def request(method,body):
               req=urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method,data=json.dumps(body or {}).encode(),headers={'Content-Type':'application/json'})
               with urllib.request.urlopen(req,timeout=15) as res:
                   data=json.load(res)
@@ -61,9 +74,7 @@ jobs:
                       print('No pairing request pending')
               if owner:
                   if not re.fullmatch('[1-9][0-9]+',owner): sys.exit('Invalid private chat ID')
-                  req=urllib.request.Request('https://api.telegram.org/bot'+token+'/getChat',data=('chat_id='+owner).encode())
-                  with urllib.request.urlopen(req,timeout=15) as res:
-                      chat=json.load(res)['result']
+                  chat=api('getChat',{'chat_id':owner})
                   if chat['type']!='private' or str(chat['id'])!=owner: sys.exit('Wrong owner chat')
                   print('Private chat verified')
                   if not os.environ['FULL_MODE']:
@@ -76,6 +87,7 @@ jobs:
                               and str(m['from']['id'])==owner and 'forward_origin' not in m
                               and 0<=time.time()-m.get('date',0)<21600):
                               commands.append(m.get('text','').strip())
+                      print('Status request detected', '/status' in commands)
                       if updates:
                           api('getUpdates',{'offset':updates[-1]['update_id']+1,'limit':1,'timeout':0})
                       if '/status' in commands or ('/jarvis_id' in commands and os.environ['EVENT']=='push'):

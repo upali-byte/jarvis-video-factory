@@ -6,11 +6,11 @@ from research import research
 from render import render
 
 def fetch(url,body=None,headers=None):
-    req=urllib.request.Request(url,data=body,headers=headers or {})
+    req=urllib.request.Request(url,data=body,headers={"User-Agent":"JarvisVideoFactory/1.0 (+https://github.com/upali-byte/jarvis-video-factory)",**(headers or {})})
     with urllib.request.urlopen(req,timeout=60) as r:
         return r.read(16000000)
 
-def collection(query):
+def cleveland(query):
     url='https://openaccess-api.clevelandart.org/api/artworks/?'+urlencode(dict(q=query,cc0=1,has_image=1,limit=50))
     items=[]
     for x in json.loads(fetch(url))['data']:
@@ -22,6 +22,32 @@ def collection(query):
         if len(items)==12: break
     if len(items)<6: raise ValueError('Insufficient open images')
     return items
+
+def chicago(query):
+    params=dict(q=query,limit=60,fields='id,image_id,title,date_display,description,is_public_domain')
+    rows=json.loads(fetch('https://api.artic.edu/api/v1/artworks/search?'+urlencode(params)))['data']
+    items=[]
+    for x in rows:
+        if not x.get('is_public_domain') or not x.get('image_id'): continue
+        url='https://www.artic.edu/iiif/2/'+x['image_id']+'/full/843,/0/default.jpg'
+        items.append((url,dict(title=x['title'],date=x.get('date_display'),
+                     source='https://www.artic.edu/artworks/'+str(x['id']),
+                     notes=re.sub('<[^>]+>','',x.get('description') or '')[:500])))
+    if len(items)<6: raise ValueError('Insufficient artwork')
+    return items
+
+def collection(query):
+    for provider,credit in [(cleveland,'Cleveland Museum of Art (CC0)'),(chicago,'Art Institute of Chicago (public domain)')]:
+        try:
+            items=provider(query)
+            for link,_ in items[:6]:
+                with Image.open(io.BytesIO(fetch(link))) as img:
+                    img.verify()
+            print('Verified six works from',credit)
+            return items,credit
+        except Exception as e:
+            print(provider.__name__,type(e).__name__,getattr(e,'code',''))
+    raise ValueError('No complete museum collection')
 
 def gemini(instructions,inputs):
     if os.getenv('GEMINI_FREE_ONLY')!='verified' or not os.getenv('GEMINI_API_KEY'):
@@ -43,7 +69,7 @@ def validate(d):
 
 def build(test=False,feedback=''):
     if test:
-        items=collection('Egypt')
+        items,credit=collection('Egypt')
         d=dict(title='Looking Closely at Egyptian Art',cover='Egypt in detail',
                description='An editorial test cut using the Cleveland Museum of Art collection.',
                tags=['Egypt','art history','museum'],
@@ -57,12 +83,12 @@ def build(test=False,feedback=''):
         trends=research()
         plan=gemini('Choose one current search term with a meaningful history connection for The 3000 Year Mind. Return JSON with trend copied exactly, and query, one simple English museum search noun like Egypt, Rome, armor or coins.',list(trends))
         if plan['trend'] not in trends or not re.fullmatch('[A-Za-z ]{2,35}',plan['query']): raise ValueError('Topic mismatch')
-        items=collection(plan['query'])
+        items,credit=collection(plan['query'])
         d=gemini('Write a 20 second English museum documentary for The 3000 Year Mind. Use ONLY facts in these six records in order. No speculation or generic advice. Open with a concrete surprise, end by resolving it. Return JSON title (max 85 chars), cover (max 26 chars), description (max 650 chars), tags (3 to 8 strings), lines (exactly six short spoken sentences each 6 to 8 words, max 44 characters per sentence). No links. '+feedback,[x[1] for x in items[:6]])
         d={k:d[k] for k in ('title','cover','description','tags','lines')}
         d['research']={'term':plan['trend'],'markets':trends[plan['trend']]}
     validate(d)
-    d['description']+='\n\nImages and records · Cleveland Museum of Art (CC0)\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
+    d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
     images=[Image.open(io.BytesIO(fetch(link))).convert('RGB') for link,_ in items[:6]]
     return render(d,images)
 

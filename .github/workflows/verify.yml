@@ -22,7 +22,6 @@ jobs:
           python -m piper.download_voices en_US-ljspeech-medium
           echo 'The 3000 Year Mind' | python -m piper -m en_US-ljspeech-medium -f voice.wav
           ffprobe -v error -show_entries stream=duration voice.wav
-      - run: python -c "from demo import demo; demo(True)"
       - run: python -m unittest discover -v
       - if: hashFiles('factory.py') != ''
         run: python factory.py demo

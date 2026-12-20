@@ -98,12 +98,22 @@ def build(test=False,feedback=''):
                 'Use ONLY facts in these six records in order. No speculation or generic advice. '
                 'Open with a concrete surprise, end by resolving it. Return JSON title (max 70 chars), '
                 'cover (two short words), description (max 400 chars), tags (4 short strings), '
-                'lines (exactly six distinct sentences, each 5 to 7 short words, under 39 characters). '
+                'lines (an array of six arrays in record order. Each inner array has three alternate phrasings of the same spoken sentence. First 6 words, second 5 words, third 4 words. Keep each under 40 characters. Use plain English and short words. No numbering.). '
                 'No links. '+feedback)
         for attempt in range(2):
             try:
                 raw=gemini(prompt,[x[1] for x in items[:6]])
                 d={k:raw[k] for k in ('title','cover','description','tags','lines')}
+                lines=[]
+                for options in d['lines']:
+                    if isinstance(options,str):
+                        options=[options]
+                    valid=[x.strip() for x in options if isinstance(x,str) and 3<=len(x.split())<=9
+                           and len(x.strip())<=44 and x.strip() not in lines]
+                    if not valid:
+                        raise ValueError('Bad narration')
+                    lines.append(min(valid,key=lambda x:abs(len(x)-34)))
+                d['lines']=lines
                 validate(d)
                 break
             except (ValueError,KeyError,TypeError) as err:

@@ -1,0 +1,40 @@
+name: YouTube read-only connection test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/youtube-check.yml]
+permissions:
+  contents: read
+jobs:
+  youtube:
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm exact channel and Analytics API access
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from controls import connect, analytics
+          missing = [name for name in ('YT_CLIENT_ID','YT_CLIENT_SECRET','YT_REFRESH_TOKEN') if not os.getenv(name, '').strip()]
+          if missing:
+              sys.exit('OAuth setup pending ' + ', '.join(missing))
+          stage = 'channel verification'
+          try:
+              headers = connect()
+              print('Connected to The 3000 Year Mind')
+              stage = 'analytics verification'
+              analytics(headers)
+              print('Analytics query accepted')
+          except Exception as e:
+              print('Stopped at',stage,type(e).__name__,getattr(e,'code',''))
+              sys.exit(1)
+          PY

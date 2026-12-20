@@ -82,12 +82,34 @@ def build(test=False,feedback=''):
                       'What did you miss on your first look?'])
     else:
         trends=research()
-        plan=gemini('Choose one current search term with a meaningful history connection for The 3000 Year Mind. Return JSON with trend copied exactly, and query, one simple English museum search noun like Egypt, Rome, armor or coins.',list(trends))
-        if plan['trend'] not in trends or not re.fullmatch('[A-Za-z ]{2,35}',plan['query']): raise ValueError('Topic mismatch')
-        items,credit,images=collection(plan['query'])
-        d=gemini('Write a 20 second English museum documentary for The 3000 Year Mind. Use ONLY facts in these six records in order. No speculation or generic advice. Open with a concrete surprise, end by resolving it. Return JSON title (max 85 chars), cover (max 26 chars), description (max 650 chars), tags (3 to 8 strings), lines (exactly six short spoken sentences each 6 to 8 words, max 44 characters per sentence). No links. '+feedback,[x[1] for x in items[:6]])
-        d={k:d[k] for k in ('title','cover','description','tags','lines')}
-        d['research']={'term':plan['trend'],'markets':trends[plan['trend']]}
+        choices=['Egypt','Roman','Greek','armor','coin','India','Japan','China','horse','textile']
+        plan=gemini('Match current search interest to historical museum material. Return a JSON array of three objects. Each has trend (exact search term) and query (exactly one allowed collection name). Use three different collections. Rank by strength of the historical connection.',dict(trends=list(trends),collections=choices))
+        for pick in plan[:3]:
+            if pick.get('trend') not in trends or pick.get('query') not in choices:
+                continue
+            try:
+                items,credit,images=collection(pick['query'])
+                break
+            except ValueError:
+                continue
+        else:
+            raise ValueError('No complete museum collection')
+        prompt=('Write a 20 second English museum documentary for The 3000 Year Mind. '
+                'Use ONLY facts in these six records in order. No speculation or generic advice. '
+                'Open with a concrete surprise, end by resolving it. Return JSON title (max 70 chars), '
+                'cover (two short words), description (max 400 chars), tags (4 short strings), '
+                'lines (exactly six distinct sentences, each 5 to 7 short words, under 39 characters). '
+                'No links. '+feedback)
+        for attempt in range(2):
+            try:
+                raw=gemini(prompt,[x[1] for x in items[:6]])
+                d={k:raw[k] for k in ('title','cover','description','tags','lines')}
+                validate(d)
+                break
+            except (ValueError,KeyError,TypeError) as err:
+                if attempt: raise
+                prompt+=' Use shorter phrases and check every field and length before returning.'
+        d['research']={'term':pick['trend'],'markets':trends[pick['trend']],'collection':pick['query']}
     validate(d)
     d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
     return render(d,images)

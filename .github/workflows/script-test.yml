@@ -17,15 +17,21 @@ jobs:
           AI: ${{ secrets.GEMINI_API_KEY != '' }}
           FREE: ${{ vars.GEMINI_FREE_ONLY == 'verified' }}
           ALTERNATE: ${{ secrets.GOOGLE_API_KEY != '' || secrets.GEMINI_KEY != '' || secrets.GEMINI != '' }}
-          JARVIS_NAME: ${{ secrets.JARVIS_AI != '' || secrets.JARVIS_AI_KEY != '' || secrets.JARVIS_API_KEY != '' }}
+          LABEL_1: ${{ secrets.JARVIS_AI != '' }}
+          LABEL_2: ${{ secrets.JARVIS_AI_KEY != '' }}
+          LABEL_3: ${{ secrets.JARVIS_API_KEY != '' }}
           GEMINI_NAME: ${{ secrets.GEMINI_API != '' || secrets.GEMINI_APIKEY != '' || secrets.GEMINIAPIKEY != '' }}
           MISPLACED: ${{ vars.GEMINI_API_KEY != '' }}
         run: |
           echo "Configuration AI=$AI FREE=$FREE ALTERNATE=$ALTERNATE MISPLACED=$MISPLACED"
           if [ "$AI" != true ]; then
-            echo "Name check JARVIS=$JARVIS_NAME GEMINI=$GEMINI_NAME"
-            echo "::error::GEMINI_API_KEY is unavailable to this job"
-            exit 1
+            echo "Alias checks JARVIS_AI=$LABEL_1 JARVIS_AI_KEY=$LABEL_2 JARVIS_API_KEY=$LABEL_3"
+            if [ "$LABEL_1$LABEL_2$LABEL_3" = truefalsefalse ]; then
+              echo "Jarvis AI alias selected"
+            else
+              echo "::error::Missing or ambiguous Gemini credential"
+              exit 1
+            fi
           fi
           if [ "$FREE" != true ]; then
             echo "::error::Free tier verification pending"
@@ -37,11 +43,13 @@ jobs:
       - run: pip install pillow
       - name: Test structured response on a verified unbilled project
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.JARVIS_AI }}
           GEMINI_FREE_ONLY: ${{ vars.GEMINI_FREE_ONLY }}
         run: |
           python3 - <<'PY'
-          import sys
+          import sys, os, re
+          if not re.fullmatch(r"(?:AIza|AQ\.)[a-zA-Z0-9_.-]{30,160}", os.environ.get("GEMINI_API_KEY","")):
+              raise SystemExit("Unexpected Google key format")
           from urllib.error import HTTPError
           def safe_error(kind, exc, traceback):
               if isinstance(exc, HTTPError):

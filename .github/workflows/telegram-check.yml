@@ -1,5 +1,7 @@
 name: Telegram connection
 on:
+  schedule:
+    - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -7,12 +9,14 @@ on:
 permissions: {}
 jobs:
   connection:
-    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.CHANNEL_ENABLED == '')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Verify Telegram credentials and polling availability
         env:
+          EVENT: ${{ github.event_name }}
+          FULL_MODE: ${{ vars.CHANNEL_ENABLED }}
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OWNER: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALT: ${{ secrets.TELEGRAM_TOKEN != '' || secrets.BOT_TOKEN != '' }}
@@ -40,7 +44,7 @@ jobs:
               print('Whitespace detected',token!=os.environ['TOKEN'])
               if api('getWebhookInfo')['url']: sys.exit('Webhook already active')
               print('Polling available')
-              if not owner:
+              if not owner and os.environ['EVENT']=='workflow_dispatch':
                   import time
                   requests=api('getUpdates',{'timeout':0,'limit':100})
                   for update in reversed(requests):
@@ -62,6 +66,25 @@ jobs:
                       chat=json.load(res)['result']
                   if chat['type']!='private' or str(chat['id'])!=owner: sys.exit('Wrong owner chat')
                   print('Private chat verified')
+                  if not os.environ['FULL_MODE']:
+                      import time
+                      updates=api('getUpdates',{'timeout':0,'limit':100})
+                      commands=[]
+                      for update in updates:
+                          m=update.get('message',{})
+                          if (m.get('chat',{}).get('type')=='private' and str(m['chat']['id'])==owner
+                              and str(m['from']['id'])==owner and 'forward_origin' not in m
+                              and 0<=time.time()-m.get('date',0)<21600):
+                              commands.append(m.get('text','').strip())
+                      if updates:
+                          api('getUpdates',{'offset':updates[-1]['update_id']+1,'limit':1,'timeout':0})
+                      if '/status' in commands or ('/jarvis_id' in commands and os.environ['EVENT']=='push'):
+                          msg='Jarvis online · The 3000 Year Mind\nTelegram connected. YouTube publishing is off.'
+                          reply=api('sendMessage',{'chat_id':owner,'text':msg})
+                          if str(reply['chat']['id'])!=owner: sys.exit('Wrong chat')
+                          print('Status response delivered' if '/status' in commands else 'Pairing confirmation delivered')
+                      else:
+                          print('No status request pending')
           except Exception as exc:
               print('Telegram check stopped',type(exc).__name__,getattr(exc,'code',''))
               sys.exit(1)

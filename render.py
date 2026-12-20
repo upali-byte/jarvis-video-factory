@@ -69,6 +69,7 @@ def render(data,images,neural=True):
     out.mkdir(exist_ok=True)
     Image.alpha_composite(background(images[0]).convert('RGBA'),overlay(data['cover'],True)).convert('RGB').resize((720,1280)).save(out/'thumbnail.jpg',quality=94)
     clips=[]
+    audio=bytearray()
     captions=[]
     cues=[]
     offset=0
@@ -90,6 +91,14 @@ def render(data,images,neural=True):
             ff('-i',wav,'-af',f'atempo={speed}',f'paced{i}.wav')
             wav=f'paced{i}.wav'
             n=target
+        # Each frame spans exactly 1600 mono samples at 48 kHz. Avoid MKV
+        # timestamp rounding and cumulative padding between successive clips.
+        raw=subprocess.check_output(['ffmpeg','-v','error','-i',wav,'-ac','1',
+                                     '-ar','48000','-f','s16le','pipe:1'])
+        size=n*1600*2
+        if len(raw)>size+4800:
+            raise ValueError('Audio would be clipped')
+        audio.extend(raw[:size].ljust(size,b'\0'))
         end=offset+n/30
         parts=phrases(words)
         bounds=[0,n] if len(parts)==1 else [0,split_frame(wav,parts,n),n]
@@ -110,17 +119,19 @@ def render(data,images,neural=True):
             filename=f'type{k}.png'
             overlay(part).resize((720,1280),Image.Resampling.LANCZOS).save(filename)
             inputs.extend(['-i',filename])
-            graph+=f"[{prev}][{2+k}:v]overlay=enable='between(n,{bounds[k]},{bounds[k+1]-1})'[text{k}];"
+            graph+=f"[{prev}][{1+k}:v]overlay=enable='between(n,{bounds[k]},{bounds[k+1]-1})'[text{k}];"
             prev=f'text{k}'
         graph+=f'[{prev}]format=yuv420p[v]'
         offset=end
         clip=f'cut{i}.mkv'
-        ff('-i','shot.png','-i',wav,*inputs,'-filter_complex',graph,'-map','[v]','-map','1:a',
-           '-af','apad','-t',str(n/30),'-c:a','pcm_s16le','-c:v','libx264','-preset','veryfast','-crf','17',clip)
+        ff('-i','shot.png',*inputs,'-filter_complex',graph,'-map','[v]',
+           '-frames:v',str(n),'-c:v','libx264','-preset','veryfast','-crf','17',clip)
         clips.append(f"file '{clip}'\nduration {n/30:.9f}\n")
     Path('cuts.txt').write_text(''.join(clips))
     (out/'captions.srt').write_text(''.join(captions))
     (out/'episode.json').write_text(json.dumps(data,indent=2))
-    ff('-f','concat','-i','cuts.txt','-c:v','copy','-af','loudnorm=I=-16:TP=-1.5:LRA=8','-ar','48000','-c:a','aac','-movflags','+faststart','out/short.mp4')
+    Path('narration.pcm').write_bytes(audio)
+    ff('-f','concat','-i','cuts.txt','-f','s16le','-ar','48000','-ac','1','-i','narration.pcm',
+       '-map','0:v','-map','1:a','-c:v','copy','-af',f'loudnorm=I=-16:TP=-1.5:LRA=8,aresample=48000,apad,atrim=end_sample={len(audio)//2},asetpts=N/SR/TB','-ar','48000','-c:a','aac','-movflags','+faststart','out/short.mp4')
     inspect_cut(out/'short.mp4',offset,cues,len(clips),neural)
     return round(offset,3)

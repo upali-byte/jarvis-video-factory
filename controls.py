@@ -44,8 +44,31 @@ def analytics(headers):
         report+=f'\n{video} · {views} views · {pct:.1f}% viewed'
     return report,feedback
 
+def guard_upload(headers,d):
+    if d.get('mode')!='draft' or len({shot['source'] for shot in d['shots']})!=6:
+        raise ValueError('Only sourced drafts can be uploaded')
+    quality=json.loads(Path('out/quality.json').read_text())
+    if quality['black_intervals'] or not 18<=quality['seconds']<=24:
+        raise ValueError('Media checks required')
+    channels=call(BASE+'channels?part=contentDetails&mine=true',headers=headers)['items']
+    if [item['id'] for item in channels]!=[CHANNEL]:
+        raise ValueError('Wrong upload channel')
+    playlist=channels[0]['contentDetails']['relatedPlaylists']['uploads']
+    query=urlencode(dict(part='snippet',playlistId=playlist,maxResults=50))
+    recent=call(BASE+'playlistItems?'+query,headers=headers)['items']
+    def normalize(title):
+        return ' '.join(re.findall(r'\w+',title.casefold()))
+    sources={s['source'] for s in d['shots']}
+    for item in recent:
+        snippet=item['snippet']
+        if normalize(snippet['title'])==normalize(d['title']):
+            raise ValueError('Duplicate title')
+        if sum(source in snippet.get('description','').splitlines() for source in sources)>=4:
+            raise ValueError('Repeated archive set')
+
 def upload(headers):
     d=json.loads(Path('out/episode.json').read_text())
+    guard_upload(headers,d)
     body=dict(snippet=dict(title=d['title'],description=d['description'],tags=d['tags']+[MARK],categoryId='27',defaultLanguage='en'),
               status=dict(privacyStatus='private'))
     url='https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false'
@@ -71,7 +94,9 @@ def schedule(headers,vid,when):
     status={k:s[k] for k in ['privacyStatus','license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia'] if k in s}
     status['publishAt']=moment.isoformat()
     call(BASE+'videos?part=status',dict(id=vid,status=status),headers,'PUT')
-    if datetime.fromisoformat(read()['status']['publishAt'].replace('Z','+00:00'))!=moment:
+    confirmed=read()
+    if (confirmed['snippet']['channelId']!=CHANNEL or confirmed['status']['privacyStatus']!='private'
+        or datetime.fromisoformat(confirmed['status']['publishAt'].replace('Z','+00:00'))!=moment):
         raise RuntimeError('Schedule verification failed')
 
 def telegram(method,**body):
@@ -95,7 +120,10 @@ def poll():
         telegram('getUpdates',offset=item['update_id']+1,limit=1,timeout=0)
         if not authorized(m): continue
         parts=m.get('text','').split()
-        if parts==['/status']: send('Jarvis online · The 3000 Year Mind · Private drafts')
+        if parts==['/status']:
+            drafts='on' if env.get('DRAFTS')=='yes' else 'off'
+            schedule_state='on' if env.get('ALLOW_SCHEDULE')=='yes' else 'off'
+            send(f'Jarvis online · The 3000 Year Mind · Private drafts {drafts} · Scheduling {schedule_state}')
         elif parts==['/analytics']: send(analytics(connect())[0])
         elif len(parts)==3 and parts[0]=='/schedule' and env.get('ALLOW_SCHEDULE')=='yes':
             try:
@@ -113,7 +141,7 @@ def daily():
     if env.get('DRAFTS')=='yes' and env.get('GITHUB_RUN_ATTEMPT','1')=='1':
         from factory import build
         duration=build(feedback=hint)
-        if not 15<=duration<=30: raise ValueError('Review pacing')
+        if not 18<=duration<=24: raise ValueError('Review pacing')
         vid=upload(h)
         send('Private review https://youtu.be/'+vid+'\nCheck facts, rights, framing, captions and audience settings before scheduling.')
 

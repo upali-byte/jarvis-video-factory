@@ -30,6 +30,28 @@ jobs:
           name: museum-test
           path: out/
           retention-days: 3
+      - name: End-to-end private render check
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[render-check]') && github.run_attempt == 1
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.JARVIS_AI }}
+          GEMINI_FREE_ONLY: ${{ vars.GEMINI_FREE_ONLY }}
+        run: |
+          python - <<'PY'
+          from factory import build
+          import json, pathlib
+          try:
+              duration = build()
+              out = pathlib.Path('out')
+              assert 18 <= duration <= 24
+              assert (out/'thumbnail.jpg').stat().st_size > 1000
+              assert (out/'captions.srt').read_text().count('-->') == 6
+              assert json.loads((out/'episode.json').read_text())['research']['markets']
+              print('Integrated draft verified', duration)
+          except Exception as e:
+              safe = {'Bad narration','Bad tags','Topic mismatch','No complete museum collection','title','cover','description','Narration needs a rewrite','Unsafe metadata','A/V validation failed'}
+              print('Draft check stopped', type(e).__name__, str(e) if str(e) in safe else getattr(e,'code',''))
+              raise SystemExit(1)
+          PY
   configuration:
     if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -37,7 +59,7 @@ jobs:
     steps:
       - name: Check integration readiness without reading values
         env:
-          AI: ${{ secrets.GEMINI_API_KEY != '' }}
+          AI: ${{ secrets.GEMINI_API_KEY != '' || secrets.JARVIS_AI != '' }}
           FREE: ${{ vars.GEMINI_FREE_ONLY == 'verified' }}
           YT: ${{ secrets.YT_CLIENT_ID != '' && secrets.YT_CLIENT_SECRET != '' && secrets.YT_REFRESH_TOKEN != '' }}
           BOT: ${{ secrets.TELEGRAM_CHAT_ID != '' && secrets.TELEGRAM_BOT_TOKEN != '' }}

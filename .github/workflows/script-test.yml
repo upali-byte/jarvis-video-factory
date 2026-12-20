@@ -1,9 +1,6 @@
 name: Jarvis Script Test
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [.github/workflows/script-test.yml]
 permissions:
   contents: read
 jobs:
@@ -14,27 +11,11 @@ jobs:
     steps:
       - name: Validate Actions settings without logging credentials
         env:
-          AI: ${{ secrets.GEMINI_API_KEY != '' }}
+          AI: ${{ secrets.GEMINI_API_KEY != '' || secrets.JARVIS_AI != '' }}
           FREE: ${{ vars.GEMINI_FREE_ONLY == 'verified' }}
-          ALTERNATE: ${{ secrets.GOOGLE_API_KEY != '' || secrets.GEMINI_KEY != '' || secrets.GEMINI != '' }}
-          LABEL_1: ${{ secrets.JARVIS_AI != '' }}
-          LABEL_2: ${{ secrets.JARVIS_AI_KEY != '' }}
-          LABEL_3: ${{ secrets.JARVIS_API_KEY != '' }}
-          GEMINI_NAME: ${{ secrets.GEMINI_API != '' || secrets.GEMINI_APIKEY != '' || secrets.GEMINIAPIKEY != '' }}
-          MISPLACED: ${{ vars.GEMINI_API_KEY != '' }}
         run: |
-          echo "Configuration AI=$AI FREE=$FREE ALTERNATE=$ALTERNATE MISPLACED=$MISPLACED"
-          if [ "$AI" != true ]; then
-            echo "Alias checks JARVIS_AI=$LABEL_1 JARVIS_AI_KEY=$LABEL_2 JARVIS_API_KEY=$LABEL_3"
-            if [ "$LABEL_1$LABEL_2$LABEL_3" = truefalsefalse ]; then
-              echo "Jarvis AI alias selected"
-            else
-              echo "::error::Missing or ambiguous Gemini credential"
-              exit 1
-            fi
-          fi
-          if [ "$FREE" != true ]; then
-            echo "::error::Free tier verification pending"
+          if [ "$AI" != true ] || [ "$FREE" != true ]; then
+            echo "::error::Missing Gemini credential or free project confirmation"
             exit 1
           fi
       - uses: actions/checkout@v4

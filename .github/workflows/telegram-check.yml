@@ -1,0 +1,53 @@
+name: Telegram connection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/telegram-check.yml]
+permissions: {}
+jobs:
+  connection:
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify Telegram credentials and polling availability
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OWNER: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALT: ${{ secrets.TELEGRAM_TOKEN != '' || secrets.BOT_TOKEN != '' }}
+        run: |
+          python3 - <<'PY'
+          import os, re, json, urllib.request, sys
+          token=os.environ['TOKEN'].strip()
+          owner=os.environ['OWNER'].strip()
+          if not token:
+              print('Missing token. Alternate configured',os.environ['ALT'])
+              sys.exit(1)
+          if not re.fullmatch(r'[0-9]+:[a-zA-Z0-9_-]{25,100}',token):
+              sys.exit('Invalid token format')
+          def api(method):
+              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method,data=b'')
+              with urllib.request.urlopen(req,timeout=15) as res:
+                  data=json.load(res)
+              if not data.get('ok'): sys.exit('Telegram rejected request')
+              return data['result']
+          try:
+              bot=api('getMe')
+              if not bot['is_bot']: sys.exit('Unexpected Telegram account')
+              print('Bot authentication passed')
+              print('Owner configured',bool(owner))
+              print('Whitespace detected',token!=os.environ['TOKEN'])
+              if api('getWebhookInfo')['url']: sys.exit('Webhook already active')
+              print('Polling available')
+              if owner:
+                  if not re.fullmatch('[1-9][0-9]+',owner): sys.exit('Invalid private chat ID')
+                  req=urllib.request.Request('https://api.telegram.org/bot'+token+'/getChat',data=('chat_id='+owner).encode())
+                  with urllib.request.urlopen(req,timeout=15) as res:
+                      chat=json.load(res)['result']
+                  if chat['type']!='private' or str(chat['id'])!=owner: sys.exit('Wrong owner chat')
+                  print('Private chat verified')
+          except Exception as exc:
+              print('Telegram check stopped',type(exc).__name__,getattr(exc,'code',''))
+              sys.exit(1)
+          PY

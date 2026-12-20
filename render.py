@@ -3,6 +3,8 @@ import json, subprocess, textwrap, wave
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
 from math import ceil
+from array import array
+from quality import inspect_cut
 
 def run(*a, **kw):
     return subprocess.run(a,check=True, **kw)
@@ -14,10 +16,38 @@ def stamp(seconds):
     m,ms=divmod(round(seconds*1000),60000)
     return f'00:{m:02}:{ms//1000:02},{ms%1000:03}'
 
-def frame(src,label,cover=False):
+def phrases(sentence):
+    words=sentence.split()
+    if len(words)<=5:
+        return [sentence]
+    if len(words)>10:
+        raise ValueError('Line too long')
+    cuts=range(max(2,len(words)-5),min(5,len(words)-2)+1)
+    def score(i):
+        return abs(len(' '.join(words[:i]))-len(' '.join(words[i:]))) - (9 if words[i-1].endswith((',', '.', '?')) else 0)
+    i=min(cuts,key=score)
+    return [' '.join(words[:i]),' '.join(words[i:])]
+
+def split_frame(wav,parts,n):
+    # Approximate phrase boundary using a low-energy window near the word split.
+    with wave.open(wav) as w:
+        rate=w.getframerate()
+        samples=array('h', w.readframes(w.getnframes()))
+    center=round(30*len(samples)/rate*len(parts[0])/sum(map(len,parts)))
+    center=max(18,min(n-18,center))
+    def cost(i):
+        window=samples[(i-1)*rate//30:(i+1)*rate//30]
+        return sum(abs(x) for x in window)/max(1,len(window))+28*abs(i-center)
+    return min(range(max(16,center-6),min(n-16,center+6)+1),key=cost)
+
+def background(src):
     im=ImageOps.fit(src.convert('RGB'),(1080,1920),method=Image.Resampling.LANCZOS)
     im=ImageEnhance.Color(im).enhance(.73)
-    d=ImageDraw.Draw(im,'RGBA')
+    return im
+
+def overlay(label,cover=False):
+    im=Image.new('RGBA',(1080,1920))
+    d=ImageDraw.Draw(im)
     for y in range(1920):
         d.line((0,y,1080,y),fill=(10,12,16,int(195*max(0,1-abs(y-1280)/560))))
     def line(y,s,font,size,color):
@@ -26,9 +56,10 @@ def frame(src,label,cover=False):
             if d.textlength(s,font=ft)<875: break
             size-=2
         d.text((507,y),s,anchor='mm',fill=color,font=ft,stroke_width=2,stroke_fill='#131313')
-    line(1100,'T H E   3 0 0 0   Y E A R   M I N D','DejaVuSans-Bold',28,'#f6c981')
+    if cover:
+        line(1100,'T H E   3 0 0 0   Y E A R   M I N D','DejaVuSans-Bold',28,'#f6c981')
     d.rectangle((444,1158,570,1162),fill='#f6c981')
-    lines=textwrap.wrap(label,16 if cover else 21)
+    lines=textwrap.wrap(label,16 if cover else 21,break_long_words=False,break_on_hyphens=False)
     for i,s in enumerate(lines):
         line(1240+i*(106 if cover else 88),s,'DejaVuSerif-Bold',92 if cover else 70,'#fff8e7')
     return im
@@ -36,9 +67,10 @@ def frame(src,label,cover=False):
 def render(data,images,neural=True):
     out=Path('out')
     out.mkdir(exist_ok=True)
-    frame(images[0],data['cover'],True).resize((720,1280)).save(out/'thumbnail.jpg',quality=94)
+    Image.alpha_composite(background(images[0]).convert('RGBA'),overlay(data['cover'],True)).convert('RGB').resize((720,1280)).save(out/'thumbnail.jpg',quality=94)
     clips=[]
     captions=[]
+    cues=[]
     offset=0
     for i,(words,img) in enumerate(zip(data['lines'],images,strict=True)):
         wav=f'{i}.wav'
@@ -59,22 +91,36 @@ def render(data,images,neural=True):
             wav=f'paced{i}.wav'
             n=target
         end=offset+n/30
-        captions.append(f'{i+1}\n{stamp(offset)} --> {stamp(end)}\n{words}\n\n')
-        offset=end
-        frame(img,words).save('shot.png')
+        parts=phrases(words)
+        bounds=[0,n] if len(parts)==1 else [0,split_frame(wav,parts,n),n]
+        background(img).save('shot.png')
+        # Camera motion belongs to the photograph only. Keep lettering stationary.
         z=f'1.05-on*0.05/{n}' if i%2 else f'1+on*0.05/{n}'
+        x='(iw-iw/zoom)/2'
+        if i%3==1:
+            z='1.06'
+            x=f'(iw-iw/zoom)*on/{n}' if i==1 else f'(iw-iw/zoom)*(1-on/{n})'
+        graph=f"[0:v]scale=2160:3840,zoompan=z='{z}':x='{x}':y='ih/2-ih/zoom/2':d={n}:s=720x1280:fps=30[base];"
+        inputs=[]
+        prev='base'
+        for k,part in enumerate(parts):
+            start,stop=offset+bounds[k]/30,offset+bounds[k+1]/30
+            cues.append((start,stop,part))
+            captions.append(f'{len(cues)}\n{stamp(start)} --> {stamp(stop)}\n{part}\n\n')
+            filename=f'type{k}.png'
+            overlay(part).resize((720,1280),Image.Resampling.LANCZOS).save(filename)
+            inputs.extend(['-i',filename])
+            graph+=f"[{prev}][{2+k}:v]overlay=enable='between(n,{bounds[k]},{bounds[k+1]-1})'[text{k}];"
+            prev=f'text{k}'
+        graph+=f'[{prev}]format=yuv420p[v]'
+        offset=end
         clip=f'cut{i}.mkv'
-        ff('-i','shot.png','-i',wav,'-vf',
-           f"scale=2160:3840,zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d={n}:s=720x1280:fps=30,format=yuv420p",
+        ff('-i','shot.png','-i',wav,*inputs,'-filter_complex',graph,'-map','[v]','-map','1:a',
            '-af','apad','-t',str(n/30),'-c:a','pcm_s16le','-c:v','libx264','-preset','veryfast','-crf','17',clip)
-        clips.append(f"file '{clip}'\n")
+        clips.append(f"file '{clip}'\nduration {n/30:.9f}\n")
     Path('cuts.txt').write_text(''.join(clips))
     (out/'captions.srt').write_text(''.join(captions))
     (out/'episode.json').write_text(json.dumps(data,indent=2))
     ff('-f','concat','-i','cuts.txt','-c:v','copy','-af','loudnorm=I=-16:TP=-1.5:LRA=8','-ar','48000','-c:a','aac','-movflags','+faststart','out/short.mp4')
-    stats=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json','out/short.mp4']))
-    v,a=stats['streams']
-    if (v['width'],v['height'],a['codec_name'])!=(720,1280,'aac') or abs(float(a['duration'])-offset)>.2 or abs(float(v['duration'])-offset)>.2:
-        raise ValueError('A/V validation failed')
-    print('Verified vertical video and audio',round(offset,2),'seconds',len(clips),'cuts')
-    return offset
+    inspect_cut(out/'short.mp4',offset,cues,len(clips),neural)
+    return round(offset,3)

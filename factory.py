@@ -1,4 +1,6 @@
 """Generate a review cut. Publishing is separate and requires the reviewed file."""
+from datetime import datetime, timezone
+from hashlib import sha256
 import io, json, os, re, sys, urllib.request
 from urllib.parse import urlencode
 from PIL import Image
@@ -40,12 +42,28 @@ def collection(query):
     for provider,credit in [(cleveland,'Cleveland Museum of Art (CC0)'),(chicago,'Art Institute of Chicago (public domain)')]:
         try:
             items=provider(query)
-            images=[]
-            for link,_ in items[:6]:
-                with Image.open(io.BytesIO(fetch(link))) as img:
-                    images.append(img.convert("RGB"))
-            print('Verified six works from',credit)
-            return items,credit,images
+            images, chosen, seen = [], [], set()
+            for link, record in items:
+                if link in seen or record['source'] in seen:
+                    continue
+                try:
+                    raw=fetch(link)
+                    fingerprint=sha256(raw).digest()
+                    if fingerprint in seen:
+                        continue
+                    with Image.open(io.BytesIO(raw)) as img:
+                        if min(img.size)<300 or img.width*img.height>36_000_000:
+                            continue
+                        rgb=img.convert('RGB')
+                        rgb.thumbnail((2400,2400))
+                except (OSError,ValueError,Image.DecompressionBombError):
+                    continue
+                seen.update([link,record['source'],fingerprint])
+                images.append(rgb)
+                chosen.append((link,record))
+                if len(chosen)==6:
+                    print('Verified six works from',credit)
+                    return chosen,credit,images
         except Exception as e:
             print(provider.__name__,type(e).__name__,getattr(e,'code',''))
     raise ValueError('No complete museum collection')
@@ -62,10 +80,12 @@ def gemini(instructions,inputs):
 def validate(d):
     for k,n in [('title',85),('cover',26),('description',650)]:
         if not isinstance(d[k],str) or not 1<=len(d[k].strip())<=n: raise ValueError(k)
-    if len(d['lines'])!=6 or len(set(d['lines']))!=6 or any(not isinstance(x,str) or not 3<=len(x.split())<=9 or len(x)>44 for x in d['lines']):
+    if not isinstance(d['lines'],list) or len(d['lines'])!=6 or len(set(d['lines']))!=6 or any(not isinstance(x,str) or not 3<=len(x.split())<=9 or len(x)>44 for x in d['lines']):
         raise ValueError('Bad narration')
     if not isinstance(d['tags'],list) or not 3<=len(d['tags'])<=8 or any(not isinstance(t,str) or not 1<=len(t)<=32 for t in d['tags']):
         raise ValueError('Bad tags')
+    if any(not x.strip() or not x.isprintable() for x in [d['title'],d['cover'],*d['tags'],*d['lines']]):
+        raise ValueError('Unsafe metadata')
     if re.search(r'https?://|[<>]',json.dumps(d)): raise ValueError('Unsafe metadata')
 
 def build(test=False,feedback=''):
@@ -95,7 +115,7 @@ def build(test=False,feedback=''):
         else:
             raise ValueError('No complete museum collection')
         prompt=('Write a 20 second English museum documentary for The 3000 Year Mind. '
-                'Use ONLY facts in these six records in order. No speculation or generic advice. '
+                'Use ONLY facts in these six records in order. Ask one coherent historical question. Each line adds a concrete observation. No speculation, invented quotes, generic advice or repeated hook. '
                 'Open with a concrete surprise, end by resolving it. Return JSON title (max 70 chars), '
                 'cover (two short words), description (max 400 chars), tags (4 short strings), '
                 'lines (an array of six arrays in record order. Each inner array has three alternate phrasings of the same spoken sentence. First 6 words, second 5 words, third 4 words. Keep each under 40 characters. Use plain English and short words. No numbering.). '
@@ -122,6 +142,11 @@ def build(test=False,feedback=''):
         d['research']={'term':pick['trend'],'markets':trends[pick['trend']],'collection':pick['query']}
     validate(d)
     d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
+    d['mode']='calibration' if test else 'draft'
+    d['created_utc']=datetime.now(timezone.utc).isoformat()
+    d['shots']=[dict(source=record['source'],artwork=record['title'],date=record['date'],
+                     evidence=record['notes'],credit=credit,line=line)
+                for (_,record),line in zip(items,d['lines'],strict=True)]
     return render(d,images)
 
 if __name__=='__main__':

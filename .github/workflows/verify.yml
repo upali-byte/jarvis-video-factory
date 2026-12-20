@@ -44,7 +44,11 @@ jobs:
               out = pathlib.Path('out')
               assert 18 <= duration <= 24
               assert (out/'thumbnail.jpg').stat().st_size > 1000
-              assert (out/'captions.srt').read_text().count('-->') == 6
+              report = json.loads((out/'quality.json').read_text())
+              assert 6 <= report['cues'] <= 12
+              assert (out/'captions.srt').read_text().count('-->') == report['cues']
+              episode = json.loads((out/'episode.json').read_text())
+              assert episode['mode']=='draft' and len({s['source'] for s in episode['shots']})==6
               assert json.loads((out/'episode.json').read_text())['research']['markets']
               print('Integrated draft verified', duration)
           except Exception as e:

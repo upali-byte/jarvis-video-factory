@@ -1,0 +1,28 @@
+name: Jarvis Script Test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Generate one documentary draft
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          key = os.environ.get("GEMINI_API_KEY")
+          if not key:
+              raise SystemExit("Missing GEMINI_API_KEY")
+          payload = {"contents":[{"parts":[{"text":"Write an original 45-word English documentary Short about ancient Roman concrete for The 3000 Year Mind. Include a hook, narration, title, description, tags and suggested historical sources to verify. Do not invent citations. Return JSON."}]}],"generationConfig":{"maxOutputTokens":1024}}
+          req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json","x-goog-api-key":key})
+          with urllib.request.urlopen(req,timeout=60) as response:
+              data=json.load(response)
+          parts=data["candidates"][0]["content"]["parts"]
+          draft="\n".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
+          if not draft.strip(): raise SystemExit("Empty draft")
+          print(draft)
+          PY

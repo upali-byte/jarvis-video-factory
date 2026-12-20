@@ -26,8 +26,8 @@ jobs:
               sys.exit(1)
           if not re.fullmatch(r'[0-9]+:[a-zA-Z0-9_-]{25,100}',token):
               sys.exit('Invalid token format')
-          def api(method):
-              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method,data=b'')
+          def api(method,body=None):
+              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method,data=json.dumps(body or {}).encode(),headers={'Content-Type':'application/json'})
               with urllib.request.urlopen(req,timeout=15) as res:
                   data=json.load(res)
               if not data.get('ok'): sys.exit('Telegram rejected request')
@@ -40,6 +40,21 @@ jobs:
               print('Whitespace detected',token!=os.environ['TOKEN'])
               if api('getWebhookInfo')['url']: sys.exit('Webhook already active')
               print('Polling available')
+              if not owner:
+                  import time
+                  requests=api('getUpdates',{'timeout':0,'limit':100})
+                  for update in reversed(requests):
+                      m=update.get('message',{})
+                      chat=m.get('chat',{})
+                      if (chat.get('type')=='private' and chat.get('id')==m.get('from',{}).get('id')
+                          and 'forward_origin' not in m and m.get('text','').strip()=='/jarvis_id'
+                          and 0<=time.time()-m.get('date',0)<3600):
+                          reply=api('sendMessage',{'chat_id':chat['id'],'text':'Your private Telegram chat ID is <code>'+str(chat['id'])+'</code>. Copy it to your own GitHub Actions secret TELEGRAM_CHAT_ID. This does not grant access to the bot.','parse_mode':'HTML','protect_content':True})
+                          if reply['chat']['id']!=chat['id']: sys.exit('Wrong chat')
+                          print('Pairing ID reply delivered')
+                          break
+                  else:
+                      print('No pairing request pending')
               if owner:
                   if not re.fullmatch('[1-9][0-9]+',owner): sys.exit('Invalid private chat ID')
                   req=urllib.request.Request('https://api.telegram.org/bot'+token+'/getChat',data=('chat_id='+owner).encode())

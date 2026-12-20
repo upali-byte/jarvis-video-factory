@@ -1,0 +1,48 @@
+name: Channel operations
+on:
+  schedule:
+    - cron: '37 1 * * *'
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [poll, daily]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: channel-operations
+  cancel-in-progress: false
+jobs:
+  channel:
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main' && vars.CHANNEL_ENABLED == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODE: ${{ inputs.action || (github.event.schedule == '37 1 * * *' && 'daily' || 'poll') }}
+      DRAFTS: ${{ vars.DRAFTS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: env.MODE == 'daily' && env.DRAFTS == 'yes'
+        with:
+          python-version: '3.11'
+      - if: env.MODE == 'daily' && env.DRAFTS == 'yes'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install pillow piper-tts==1.3.0
+          python -m piper.download_voices en_US-ljspeech-medium
+      - run: python3 controls.py "$MODE"
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ env.MODE == 'daily' && env.DRAFTS == 'yes' && secrets.GEMINI_API_KEY || '' }}
+          GEMINI_FREE_ONLY: ${{ vars.GEMINI_FREE_ONLY }}
+          ALLOW_SCHEDULE: ${{ vars.ALLOW_SCHEDULE }}

@@ -1,0 +1,125 @@
+"""Channel-bound private uploads and Telegram approval. No private data to CI logs."""
+import json, os, re, sys, time
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+CHANNEL='UC_Ux2TqFyebU3U1BmGPkW2w'
+BASE='https://www.googleapis.com/youtube/v3/'
+MARK='JarvisReview3000'
+env=os.environ
+
+def call(url,body=None,headers=None,method=None):
+    headers=dict(headers or {})
+    if isinstance(body,dict):
+        headers['Content-Type']='application/json'
+        body=json.dumps(body).encode()
+    with urlopen(Request(url,data=body,headers=headers,method=method),timeout=120) as r:
+        return json.load(r)
+
+def connect():
+    params={k:env['YT_'+k.upper()] for k in ['client_id','client_secret','refresh_token']}
+    result=call('https://oauth2.googleapis.com/token',urlencode(dict(params,grant_type='refresh_token')).encode())
+    headers={'Authorization':'Bearer '+result['access_token']}
+    channels=call(BASE+'channels?mine=true&part=id',headers=headers)['items']
+    if [c['id'] for c in channels]!=[CHANNEL]: raise ValueError('Channel mismatch')
+    return headers
+
+def insights(rows):
+    eligible=[r for r in rows if r[1]>=100]
+    if not eligible: return 'Insufficient data for a retention adjustment.',''
+    weighted=sum(r[1]*r[2] for r in eligible)/sum(r[1] for r in eligible)
+    hint='Lead with the consequence. Keep the opening to six words.' if weighted<65 else 'Preserve the current pacing. End on a visual detail.'
+    return f'View-weighted average viewed {weighted:.1f}% across {len(eligible)} eligible videos. '+hint,hint
+
+def analytics(headers):
+    end=datetime.now(timezone.utc).date()-timedelta(days=1)
+    query=urlencode(dict(ids='channel==MINE',startDate=end-timedelta(days=27),endDate=end,
+                         dimensions='video',metrics='views,averageViewPercentage',sort='-views',maxResults=20))
+    rows=call('https://youtubeanalytics.googleapis.com/v2/reports?'+query,headers=headers).get('rows',[])
+    note,feedback=insights(rows)
+    report=f'The 3000 Year Mind · 28 days ending {end}\n'+note
+    for video,views,pct in rows[:5]:
+        report+=f'\n{video} · {views} views · {pct:.1f}% viewed'
+    return report,feedback
+
+def upload(headers):
+    d=json.loads(Path('out/episode.json').read_text())
+    body=dict(snippet=dict(title=d['title'],description=d['description'],tags=d['tags']+[MARK],categoryId='27',defaultLanguage='en'),
+              status=dict(privacyStatus='private'))
+    url='https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false'
+    req=Request(url,json.dumps(body).encode(),dict(headers,**{'Content-Type':'application/json','X-Upload-Content-Type':'video/mp4'}))
+    with urlopen(req,timeout=45) as r: target=r.headers['Location']
+    if not target.startswith('https://www.googleapis.com/'): raise ValueError('Unexpected upload host')
+    video=call(target,Path('out/short.mp4').read_bytes(),dict(headers,**{'Content-Type':'video/mp4'}),'PUT')
+    if video['snippet']['channelId']!=CHANNEL or video['status']['privacyStatus']!='private':
+        raise RuntimeError('Upload verification failed')
+    return video['id']
+
+def schedule(headers,vid,when):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid): raise ValueError('Video id')
+    moment=datetime.strptime(when,'%Y-%m-%dT%H:%MZ').replace(tzinfo=timezone.utc)
+    if moment<datetime.now(timezone.utc)+timedelta(minutes=30): raise ValueError('Too soon')
+    def read():
+        return call(BASE+'videos?part=snippet,status&id='+vid,headers=headers)['items'][0]
+    v=read()
+    s=v['status']
+    if (v['snippet']['channelId']!=CHANNEL or MARK not in v['snippet'].get('tags',[])
+        or s['privacyStatus']!='private' or s.get('publishAt') or s['uploadStatus']!='processed'):
+        raise ValueError('Ineligible draft')
+    status={k:s[k] for k in ['privacyStatus','license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia'] if k in s}
+    status['publishAt']=moment.isoformat()
+    call(BASE+'videos?part=status',dict(id=vid,status=status),headers,'PUT')
+    if datetime.fromisoformat(read()['status']['publishAt'].replace('Z','+00:00'))!=moment:
+        raise RuntimeError('Schedule verification failed')
+
+def telegram(method,**body):
+    result=call('https://api.telegram.org/bot'+env['TELEGRAM_BOT_TOKEN']+'/'+method,body)
+    if not result['ok']: raise RuntimeError('Telegram failed')
+    return result['result']
+
+def send(text):
+    telegram('sendMessage',chat_id=env['TELEGRAM_CHAT_ID'],text=text)
+
+def authorized(m):
+    owner=env['TELEGRAM_CHAT_ID']
+    return (m.get('chat',{}).get('type')=='private' and str(m['chat']['id'])==owner
+            and str(m['from']['id'])==owner and 0<=time.time()-m['date']<21600 and 'forward_origin' not in m)
+
+def poll():
+    updates=telegram('getUpdates',timeout=0,allowed_updates=['message'])
+    for item in updates:
+        m=item.get('message',{})
+        # Acknowledge before writes. Losing a command is safer than repeating a publish.
+        telegram('getUpdates',offset=item['update_id']+1,limit=1,timeout=0)
+        if not authorized(m): continue
+        parts=m.get('text','').split()
+        if parts==['/status']: send('Jarvis online · The 3000 Year Mind · Private drafts')
+        elif parts==['/analytics']: send(analytics(connect())[0])
+        elif len(parts)==3 and parts[0]=='/schedule' and env.get('ALLOW_SCHEDULE')=='yes':
+            try:
+                schedule(connect(),*parts[1:])
+                send('Schedule verified '+' '.join(parts[1:]))
+            except Exception:
+                send('Schedule unconfirmed. Check YouTube Studio before retrying.')
+                raise
+        else: send('/status · /analytics · /schedule VIDEO_ID YYYY-MM-DDTHH:MMZ (UTC)')
+
+def daily():
+    h=connect()
+    report,hint=analytics(h)
+    send(report)
+    if env.get('DRAFTS')=='yes' and env.get('GITHUB_RUN_ATTEMPT','1')=='1':
+        from factory import build
+        duration=build(feedback=hint)
+        if not 15<=duration<=30: raise ValueError('Review pacing')
+        vid=upload(h)
+        send('Private review https://youtu.be/'+vid+'\nCheck facts, rights, framing, captions and audience settings before scheduling.')
+
+if __name__=='__main__':
+    try:
+        {'daily':daily,'poll':poll}[sys.argv[1]]()
+    except Exception as exc:
+        print('Stopped safely',type(exc).__name__,getattr(exc,'code',''))
+        sys.exit(1)

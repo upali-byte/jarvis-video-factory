@@ -49,6 +49,15 @@ def render(data,images,neural=True):
             ff('-f','lavfi','-i','flite=textfile=spoken.txt:voice=slt',wav)
         with wave.open(wav) as w:
             n=ceil(w.getnframes()/w.getframerate()*30)+3
+        target=max(90,min(120,n))
+        if neural and n!=target:
+            # Modest tempo adjustment. Reject extreme edits.
+            speed=(n-3)/(target-3)
+            if not 0.70<=speed<=1.32:
+                raise ValueError('Narration needs a rewrite')
+            ff('-i',wav,'-af',f'atempo={speed}',f'paced{i}.wav')
+            wav=f'paced{i}.wav'
+            n=target
         end=offset+n/30
         captions.append(f'{i+1}\n{stamp(offset)} --> {stamp(end)}\n{words}\n\n')
         offset=end

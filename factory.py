@@ -40,11 +40,12 @@ def collection(query):
     for provider,credit in [(cleveland,'Cleveland Museum of Art (CC0)'),(chicago,'Art Institute of Chicago (public domain)')]:
         try:
             items=provider(query)
+            images=[]
             for link,_ in items[:6]:
                 with Image.open(io.BytesIO(fetch(link))) as img:
-                    img.verify()
+                    images.append(img.convert("RGB"))
             print('Verified six works from',credit)
-            return items,credit
+            return items,credit,images
         except Exception as e:
             print(provider.__name__,type(e).__name__,getattr(e,'code',''))
     raise ValueError('No complete museum collection')
@@ -69,27 +70,26 @@ def validate(d):
 
 def build(test=False,feedback=''):
     if test:
-        items,credit=collection('Egypt')
+        items,credit,images=collection('Egypt')
         d=dict(title='Looking Closely at Egyptian Art',cover='Egypt in detail',
                description='An editorial test cut using the Cleveland Museum of Art collection.',
                tags=['Egypt','art history','museum'],
-               lines=['Look closely at the surface.',
-                      'Where does the light catch?',
-                      'Trace the smallest visible mark.',
-                      'Now follow the outer edge.',
-                      'Imagine the hands behind each detail.',
-                      'What escaped your first glance?'])
+               lines=['Look at the way light crosses this surface.',
+                      'Which marks appear first in the light?',
+                      'Let your eye follow the smallest mark.',
+                      'Now trace the edge of the whole object.',
+                      'Imagine the hands that shaped each detail.',
+                      'What did you miss on your first look?'])
     else:
         trends=research()
         plan=gemini('Choose one current search term with a meaningful history connection for The 3000 Year Mind. Return JSON with trend copied exactly, and query, one simple English museum search noun like Egypt, Rome, armor or coins.',list(trends))
         if plan['trend'] not in trends or not re.fullmatch('[A-Za-z ]{2,35}',plan['query']): raise ValueError('Topic mismatch')
-        items,credit=collection(plan['query'])
+        items,credit,images=collection(plan['query'])
         d=gemini('Write a 20 second English museum documentary for The 3000 Year Mind. Use ONLY facts in these six records in order. No speculation or generic advice. Open with a concrete surprise, end by resolving it. Return JSON title (max 85 chars), cover (max 26 chars), description (max 650 chars), tags (3 to 8 strings), lines (exactly six short spoken sentences each 6 to 8 words, max 44 characters per sentence). No links. '+feedback,[x[1] for x in items[:6]])
         d={k:d[k] for k in ('title','cover','description','tags','lines')}
         d['research']={'term':plan['trend'],'markets':trends[plan['trend']]}
     validate(d)
     d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
-    images=[Image.open(io.BytesIO(fetch(link))).convert('RGB') for link,_ in items[:6]]
     return render(d,images)
 
 if __name__=='__main__':

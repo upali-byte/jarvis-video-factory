@@ -30,3 +30,15 @@ jobs:
           name: museum-test
           path: out/
           retention-days: 1
+  configuration:
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Check integration readiness without reading values
+        env:
+          AI: ${{ secrets.GEMINI_API_KEY != '' }}
+          FREE: ${{ vars.GEMINI_FREE_ONLY == 'verified' }}
+          YT: ${{ secrets.YT_CLIENT_ID != '' && secrets.YT_CLIENT_SECRET != '' && secrets.YT_REFRESH_TOKEN != '' }}
+          BOT: ${{ secrets.TELEGRAM_CHAT_ID != '' && secrets.TELEGRAM_BOT_TOKEN != '' }}
+        run: echo "Integration readiness AI=$AI FREE=$FREE YT=$YT BOT=$BOT"

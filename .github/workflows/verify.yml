@@ -1,0 +1,27 @@
+name: Verify free production dependencies
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 research.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install pillow piper-tts==1.3.0
+          python -m piper.download_voices en_US-ljspeech-medium
+          echo 'The 3000 Year Mind' | python -m piper -m en_US-ljspeech-medium -f voice.wav
+          ffprobe -v error -show_entries stream=duration voice.wav
+      - run: python -m unittest discover -v
+      - if: hashFiles('factory.py') != ''
+        run: python factory.py demo

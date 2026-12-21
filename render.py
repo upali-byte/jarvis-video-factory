@@ -89,16 +89,24 @@ def render(data,images,neural=True):
     captions=[]
     cues=[]
     offset=0
-    durations=[]
-    for i,words in enumerate(data['lines']):
-        wav=f'{i}.wav'
-        if neural:
-            run('python','-m','piper','-m','en_US-ljspeech-medium','--length-scale','1.05','-f',wav,input=words+'\n',text=True)
-        else:
-            Path('spoken.txt').write_text(words)
-            ff('-f','lavfi','-i','flite=textfile=spoken.txt:voice=slt',wav)
-        with wave.open(wav) as w:
-            durations.append(w.getnframes()/w.getframerate())
+    scale=1.05
+    for attempt in range(2):
+        durations=[]
+        for i,words in enumerate(data['lines']):
+            wav=f'{i}.wav'
+            if neural:
+                run('python','-m','piper','-m','en_US-ljspeech-medium','--length-scale',str(scale),'-f',wav,input=words+'\n',text=True)
+            else:
+                Path('spoken.txt').write_text(words)
+                ff('-f','lavfi','-i','flite=textfile=spoken.txt:voice=slt',wav)
+            with wave.open(wav) as w:
+                durations.append(w.getnframes()/w.getframerate())
+        total=sum(durations)
+        print('Speech seconds',round(total,2),'length scale',scale)
+        if not neural or 18<=total<=23 or attempt:
+            break
+        # Re-synthesize at a measured speaking rate before time stretching.
+        scale=round(max(.91,min(1.25,scale*20/total)),3)
     speed=pace(durations) if neural else 1
     for i,(words,img) in enumerate(zip(data['lines'],images,strict=True)):
         wav=f'{i}.wav'

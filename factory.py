@@ -52,7 +52,7 @@ def collection(query):
                     if fingerprint in seen:
                         continue
                     with Image.open(io.BytesIO(raw)) as img:
-                        if min(img.size)<300 or img.width*img.height>36_000_000:
+                        if min(img.size)<540 or max(img.size)<820 or img.width*img.height>36_000_000:
                             continue
                         rgb=img.convert('RGB')
                         rgb.thumbnail((2400,2400))
@@ -88,6 +88,16 @@ def validate(d):
         raise ValueError('Unsafe metadata')
     if re.search(r'https?://|[<>]',json.dumps(d)): raise ValueError('Unsafe metadata')
 
+def story_order(order,lines):
+    if (not isinstance(order,list) or any(type(i) is not int for i in order)
+            or sorted(order)!=list(range(1,7))):
+        raise ValueError('Use each record exactly once')
+    if not 40<=sum(len(x.split()) for x in lines)<=47 or any(len(x.split())<6 for x in lines):
+        raise ValueError('Use 40-47 words total and 6-9 per line')
+    if not lines[0].endswith('?') or lines[-1].endswith('?'):
+        raise ValueError('Start with a question and end with an answer')
+    return [i-1 for i in order]
+
 def build(test=False,feedback=''):
     if test:
         items,credit,images=collection('Egypt')
@@ -114,31 +124,29 @@ def build(test=False,feedback=''):
                 continue
         else:
             raise ValueError('No complete museum collection')
-        prompt=('Write a 20 second English museum documentary for The 3000 Year Mind. '
-                'Use ONLY facts in these six records in order. Ask one coherent historical question. Each line adds a concrete observation. No speculation, invented quotes, generic advice or repeated hook. '
-                'Open with a concrete surprise, end by resolving it. Return JSON title (max 70 chars), '
-                'cover (two short words), description (max 400 chars), tags (4 short strings), '
-                'lines (an array of six arrays in record order. Each inner array has three alternate phrasings of the same spoken sentence. First 6 words, second 5 words, third 4 words. Keep each under 40 characters. Use plain English and short words. No numbering.). '
-                'No links. '+feedback)
+        prompt=('Write one 20 second English museum story for The 3000 Year Mind. '
+                'Find one specific shared detail or contrast supported by these records. '
+                'Order the six works to reveal it. Open with a concrete question, use two or more '
+                'named objects as clues, then give a clear answer in the final line. '
+                'Use conversational connected speech, varied sentence lengths, no list of labels, '
+                'generic advice, speculation, invented quotes, links or unsupported visual details. '
+                'Return JSON title (max 70 chars), cover (two short words), description (max 400 chars), '
+                'tags (4 short strings), order (permutation of integers 1 through 6), '
+                'lines (six strings in your chosen order, each grounded in its corresponding record, '
+                '6 to 9 short words each, max 44 characters each, 40 to 47 words total). '
+                'Use only the supplied evidence. '+feedback)
         for attempt in range(2):
             try:
                 raw=gemini(prompt,[x[1] for x in items[:6]])
                 d={k:raw[k] for k in ('title','cover','description','tags','lines')}
-                lines=[]
-                for options in d['lines']:
-                    if isinstance(options,str):
-                        options=[options]
-                    valid=[x.strip() for x in options if isinstance(x,str) and 3<=len(x.split())<=9
-                           and len(x.strip())<=44 and x.strip() not in lines]
-                    if not valid:
-                        raise ValueError('Bad narration')
-                    lines.append(min(valid,key=lambda x:abs(len(x)-34)))
-                d['lines']=lines
                 validate(d)
+                order=story_order(raw['order'],d['lines'])
+                items=[items[i] for i in order]
+                images=[images[i] for i in order]
                 break
             except (ValueError,KeyError,TypeError) as err:
                 if attempt: raise
-                prompt+=' Use shorter phrases and check every field and length before returning.'
+                prompt+=' Check order, sentence lengths and word count. '+str(err)[:80]
         d['research']={'term':pick['trend'],'markets':trends[pick['trend']],'collection':pick['query']}
     validate(d)
     d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'

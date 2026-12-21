@@ -1,7 +1,7 @@
 """Portrait editorial cut. Audio lengths determine all cut points."""
 import json, subprocess, textwrap, wave
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 from math import ceil
 from array import array
 from quality import inspect_cut
@@ -41,9 +41,25 @@ def split_frame(wav,parts,n):
     return min(range(max(16,center-6),min(n-16,center+6)+1),key=cost)
 
 def background(src):
-    im=ImageOps.fit(src.convert('RGB'),(1080,1920),method=Image.Resampling.LANCZOS)
-    im=ImageEnhance.Color(im).enhance(.73)
-    return im
+    src=ImageOps.exif_transpose(src).convert('RGB')
+    frame=ImageOps.fit(src,(1080,1920),method=Image.Resampling.LANCZOS)
+    if .51 <= src.width/src.height <= .65:
+        return frame
+    # Preserve the edges of wide artworks and keep them above subtitles.
+    bg=frame.filter(ImageFilter.GaussianBlur(55))
+    bg=Image.blend(bg,Image.new('RGB',bg.size,'#0b1016'),.59)
+    art=ImageOps.contain(src,(976,990),method=Image.Resampling.LANCZOS)
+    bg.paste(art,((1080-art.width)//2,645-art.height//2))
+    return bg
+
+def pace(durations):
+    # One tempo across the story preserves the speaker's relative phrasing.
+    total=sum(durations)
+    target=min(23.0,max(18.0,total))
+    speed=total/target
+    if not .93<=speed<=1.08:
+        raise ValueError('Rewrite narration to fit without distorting speech')
+    return speed
 
 def overlay(label,cover=False):
     im=Image.new('RGBA',(1080,1920))
@@ -67,38 +83,37 @@ def overlay(label,cover=False):
 def render(data,images,neural=True):
     out=Path('out')
     out.mkdir(exist_ok=True)
-    Image.alpha_composite(background(images[0]).convert('RGBA'),overlay(data['cover'],True)).convert('RGB').resize((720,1280)).save(out/'thumbnail.jpg',quality=94)
+    Image.alpha_composite(background(images[0]).convert('RGBA'),overlay(data['cover'],True)).convert('RGB').save(out/'thumbnail.jpg',quality=94)
     clips=[]
     audio=bytearray()
     captions=[]
     cues=[]
     offset=0
-    for i,(words,img) in enumerate(zip(data['lines'],images,strict=True)):
+    durations=[]
+    for i,words in enumerate(data['lines']):
         wav=f'{i}.wav'
         if neural:
-            run('python','-m','piper','-m','en_US-ljspeech-medium','--length-scale','1.10','-f',wav,input=words+'\n',text=True)
+            run('python','-m','piper','-m','en_US-ljspeech-medium','--length-scale','1.05','-f',wav,input=words+'\n',text=True)
         else:
             Path('spoken.txt').write_text(words)
             ff('-f','lavfi','-i','flite=textfile=spoken.txt:voice=slt',wav)
         with wave.open(wav) as w:
-            n=ceil(w.getnframes()/w.getframerate()*30)+3
-        target=max(90,min(120,n))
-        if neural and n!=target:
-            # Modest tempo adjustment. Reject extreme edits.
-            speed=max(.88,(n-3)/(target-3))
-            if speed>1.32:
-                raise ValueError('Narration needs a rewrite')
+            durations.append(w.getnframes()/w.getframerate())
+    speed=pace(durations) if neural else 1
+    for i,(words,img) in enumerate(zip(data['lines'],images,strict=True)):
+        wav=f'{i}.wav'
+        if speed!=1:
             ff('-i',wav,'-af',f'atempo={speed}',f'paced{i}.wav')
             wav=f'paced{i}.wav'
-            n=target
         # Each frame spans exactly 1600 mono samples at 48 kHz. Avoid MKV
         # timestamp rounding and cumulative padding between successive clips.
         raw=subprocess.check_output(['ffmpeg','-v','error','-i',wav,'-ac','1',
                                      '-ar','48000','-f','s16le','pipe:1'])
+        n=ceil(len(raw)/3200)+3
+        if neural and not 54<=n<=156:
+            raise ValueError('Rewrite unusually short or long shot')
         size=n*1600*2
-        if len(raw)>size+4800:
-            raise ValueError('Audio would be clipped')
-        audio.extend(raw[:size].ljust(size,b'\0'))
+        audio.extend(raw.ljust(size,b'\0'))
         end=offset+n/30
         parts=phrases(words)
         bounds=[0,n] if len(parts)==1 else [0,split_frame(wav,parts,n),n]
@@ -109,7 +124,7 @@ def render(data,images,neural=True):
         if i%3==1:
             z='1.06'
             x=f'(iw-iw/zoom)*on/{n}' if i==1 else f'(iw-iw/zoom)*(1-on/{n})'
-        graph=f"[0:v]scale=2160:3840,zoompan=z='{z}':x='{x}':y='ih/2-ih/zoom/2':d={n}:s=720x1280:fps=30[base];"
+        graph=f"[0:v]scale=2160:3840,zoompan=z='{z}':x='{x}':y='ih/2-ih/zoom/2':d={n}:s=1080x1920:fps=30[base];"
         inputs=[]
         prev='base'
         for k,part in enumerate(parts):
@@ -117,7 +132,7 @@ def render(data,images,neural=True):
             cues.append((start,stop,part))
             captions.append(f'{len(cues)}\n{stamp(start)} --> {stamp(stop)}\n{part}\n\n')
             filename=f'type{k}.png'
-            overlay(part).resize((720,1280),Image.Resampling.LANCZOS).save(filename)
+            overlay(part).save(filename)
             inputs.extend(['-i',filename])
             graph+=f"[{prev}][{1+k}:v]overlay=enable='between(n,{bounds[k]},{bounds[k+1]-1})'[text{k}];"
             prev=f'text{k}'
@@ -132,6 +147,6 @@ def render(data,images,neural=True):
     (out/'episode.json').write_text(json.dumps(data,indent=2))
     Path('narration.pcm').write_bytes(audio)
     ff('-f','concat','-i','cuts.txt','-f','s16le','-ar','48000','-ac','1','-i','narration.pcm',
-       '-map','0:v','-map','1:a','-c:v','copy','-af',f'loudnorm=I=-16:TP=-1.5:LRA=8,aresample=48000,apad,atrim=end_sample={len(audio)//2},asetpts=N/SR/TB','-ar','48000','-c:a','aac','-movflags','+faststart','out/short.mp4')
+       '-map','0:v','-map','1:a','-c:v','copy','-af',f'loudnorm=I=-16:TP=-1.5:LRA=8,aresample=48000,apad,atrim=end_sample={len(audio)//2},asetpts=N/SR/TB','-ar','48000','-c:a','aac','-b:a','160k','-movflags','+faststart','out/short.mp4')
     inspect_cut(out/'short.mp4',offset,cues,len(clips),neural)
     return round(offset,3)

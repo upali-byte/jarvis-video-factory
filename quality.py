@@ -14,7 +14,7 @@ def inspect_cut(path, seconds, cues, shots, production):
     streams = json.loads(probe)['streams']
     v, a = streams
     check((v['codec_name'],v['width'],v['height'],v['r_frame_rate'],a['codec_name'])
-          == ('h264',720,1280,'30/1','aac'), 'Format mismatch')
+          == ('h264',1080,1920,'30/1','aac'), 'Format mismatch')
     check(max(abs(float(s['duration'])-seconds) for s in streams)<.15, 'A/V drift')
     check(shots==6 and (not production or 18<=round(seconds,3)<=24), 'Duration or cut count')
     prev=0
@@ -30,8 +30,8 @@ def inspect_cut(path, seconds, cues, shots, production):
     quiet=max([float(x) for x in re.findall(r'silence_duration: ([\d.]+)',scan)],default=0)
     peak=float(re.search(r'max_volume: (-?[\d.]+) dB',scan).group(1))
     check('black_start:' not in scan,'Black frame detected')
-    check(quiet<2.5 and -25<peak<=0,'Check narration levels')
-    report=dict(seconds=round(seconds,3),cuts=shots,cues=len(cues),black_intervals=0,
+    check(quiet<(1.2 if production else 2.5) and -25<peak<=0,'Check narration levels')
+    report=dict(width=v["width"],height=v["height"],seconds=round(seconds,3),cuts=shots,cues=len(cues),black_intervals=0,
                 longest_silence_seconds=quiet,peak_dbfs=peak,
                 video_frames=int(v['nb_frames']),av_difference_ms=round(abs(float(v['duration'])-float(a['duration']))*1000))
     print('Media checks',json.dumps(report))

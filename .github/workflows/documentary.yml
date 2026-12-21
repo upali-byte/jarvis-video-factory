@@ -1,0 +1,35 @@
+name: Documentary studio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['film/**', '.github/workflows/documentary.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: film
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y ffmpeg fonts-dejavu-core espeak-ng
+          pip install -q kokoro-onnx==0.5.0 pillow numpy soundfile
+      - run: bash assets.sh
+      - run: |
+          python - <<'PY'
+          from kokoro_onnx import Kokoro
+          k=Kokoro('voice.onnx','voices.bin')
+          a,s=k.create('Where does the road go?',voice='am_michael',speed=.94,lang='en-us')
+          print('Voice duration',len(a)/s)
+          PY

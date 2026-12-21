@@ -1,9 +1,6 @@
 name: Documentary studio
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['film/**', '.github/workflows/documentary.yml']
 permissions:
   contents: read
 jobs:

@@ -30,3 +30,26 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(frame.size,(1080,1920))
         self.assertEqual(frame.getpixel((70,645)),(255,0,0))
         self.assertEqual(frame.getpixel((1000,645)),(0,0,255))
+
+    def test_draft_shots_match_reordered_script(self):
+        from unittest.mock import patch
+        from factory import build
+        records=[('img',dict(title=str(i),date='1900',source='source'+str(i),
+                            notes='record'+str(i))) for i in range(6)]
+        lines=['Why did the artist use this mark?',
+               'The first clue lies along the edge.',
+               'Another line runs across the center.',
+               'Together they outline a small flying bird.',
+               'Its wings form two large capital letters.',
+               'Those letters spell the artist’s initials.']
+        draft=dict(title='Test',cover='Small mark',description='Test only',
+                   tags=['art','mark','bird'],lines=lines,order=[6,3,1,2,5,4])
+        with patch('factory.research',return_value={'art':[('IN',1)]}), \
+             patch('factory.collection',return_value=(records,'sample',list(range(6)))), \
+             patch('factory.gemini',side_effect=[[dict(trend='art',query='India')],draft]), \
+             patch('factory.render') as render:
+            build()
+        data,images=render.call_args.args
+        self.assertEqual(images,[5,2,0,1,4,3])
+        self.assertEqual([s['artwork'] for s in data['shots']],list(map(str,images)))
+        self.assertEqual([s['line'] for s in data['shots']],lines)

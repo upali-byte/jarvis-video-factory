@@ -27,9 +27,4 @@ jobs:
           pip install -q kokoro-onnx==0.5.0 pillow numpy soundfile
       - run: bash assets.sh
       - run: |
-          python - <<'PY'
-          from kokoro_onnx import Kokoro
-          k=Kokoro('voice.onnx','voices.bin')
-          a,s=k.create('Where does the road go?',voice='am_michael',speed=.94,lang='en-us')
-          print('Voice duration',len(a)/s)
-          PY
+          python voice.py

@@ -1,0 +1,39 @@
+THE ROADS BENEATH THE AMAZON
+An original English documentary for The 3000 Year Mind
+
+How do you recognise a town when its buildings have disappeared? A road in Ecuador leads to a much larger question about the way people built, farmed and lived in the Amazon. Follow the evidence from the Upano Valley to Bolivia, Acre and the Upper Xingu.
+
+This film uses a synthetic English narrator, original diagrams and an original electronic score. The animated layouts and baskets are explanatory models. No archaeological survey geometry is reproduced. Location markers give approximate regions.
+
+CHAPTERS
+{chapters}
+
+RESEARCH AND READING
+01–06  Stéphen Rostain et al. (2024), Science. Two thousand years of garden urbanism in the Upper Amazon.
+https://doi.org/10.1126/science.adi6317
+Survey coverage, platform count and settlement estimates
+https://www.smithsonianmag.com/smart-news/this-ancient-city-has-been-hidden-in-the-amazon-for-2500-years-180983587/
+
+07–08  Heiko Prümers et al. (2022), Nature. Lidar reveals pre-Hispanic low-density urbanism in the Bolivian Amazon.
+https://www.dainst.org/newsroom/noslug/187
+
+09  Ucayali River, Peru. The satellite sequence illustrates lateral migration. It does not show the archaeological sites.
+https://svs.gsfc.nasa.gov/15021/
+
+10  Jennifer Watling et al. (2017), PNAS. Impact of pre-Columbian geoglyph builders on Amazonian forests.
+https://doi.org/10.1073/pnas.1614359114
+
+11–13  Michael Heckenberger, Afukaka Kuikuro and colleagues (2008), Science. Pre-Columbian urbanism, anthropogenic landscapes, and the future of the Amazon.
+https://doi.org/10.1126/science.1159769
+https://archive.news.ufl.edu/articles/2008/08/pristine-amazonian-region-hosted-large-urban-civilization-study-finds.html
+
+VISUAL AND AUDIO CREDITS
+NASA's Scientific Visualization Studio. 50 Kilometers of Brazilian Forest Canopy. Alex Kekesi and Greg Shirah. G-LiHT lidar data from 2014. Used as regional context, not a scan of the Upano sites.
+https://svs.gsfc.nasa.gov/4530/
+NASA's Scientific Visualization Studio. The Meandering Ucayali River. Ross K. Walter (SSAI). Landsat, 1985–2023.
+https://svs.gsfc.nasa.gov/15021/
+Country boundaries from Natural Earth, 1:110m countries. https://www.naturalearthdata.com/
+Voice synthesis with Kokoro 82M, am_michael. https://huggingface.co/hexgrad/Kokoro-82M
+Map animation, explanatory drawings and music created for this episode. No endorsement by the source institutions is implied.
+
+#Amazon #Archaeology #Documentary

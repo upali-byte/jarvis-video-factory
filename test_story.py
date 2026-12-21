@@ -53,3 +53,21 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(images,[5,2,0,1,4,3])
         self.assertEqual([s['artwork'] for s in data['shots']],list(map(str,images)))
         self.assertEqual([s['line'] for s in data['shots']],lines)
+
+    def test_transient_model_retry_only(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from factory import gemini
+        def error(n):
+            return HTTPError('https://example.invalid',n,'test',{},None)
+        with patch.dict('os.environ',GEMINI_FREE_ONLY='verified',GEMINI_API_KEY='test'), \
+             patch('factory.time.sleep') as sleep, patch('factory.fetch') as fetch:
+            fetch.side_effect=[error(503),b'{"candidates":[{"content":{"parts":[{"text":"[]"}]}}]}']
+            self.assertEqual(gemini('test',[]),[])
+            sleep.assert_called_once_with(5)
+            for code in (400,401,403,429,503):
+                fetch.reset_mock()
+                fetch.side_effect=error(code)
+                with self.assertRaises(HTTPError):
+                    gemini('test',[])
+                self.assertEqual(fetch.call_count,3 if code==503 else 1)

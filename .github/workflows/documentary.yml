@@ -27,4 +27,4 @@ jobs:
           pip install -q kokoro-onnx==0.5.0 pillow numpy soundfile
       - run: bash assets.sh
       - run: |
-          python voice.py
+          OMP_NUM_THREADS=2 python -u narrate.py

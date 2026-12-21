@@ -11,6 +11,7 @@ def narrator():
         def __getattr__(self,name):
             return getattr(session,name)
         def run(self,names,values):
+            values["speed"]=np.array([.95],dtype=np.float32)
             return session.run(names,{key:np.asarray(value,dtype=inputs[key]) for key,value in values.items()})
     k.sess=TypedSession()
     return k

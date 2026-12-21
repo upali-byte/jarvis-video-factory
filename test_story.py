@@ -17,6 +17,7 @@ class StoryTests(unittest.TestCase):
     def test_preserve_pacing(self):
         self.assertEqual(pace([2,4,3,5,3,3]),1)
         self.assertAlmostEqual(pace([4]*6),24/23)
+        self.assertAlmostEqual(pace([15.62/6]*6),15.62/15.9)
         for duration in (2,5):
             with self.assertRaises(ValueError):
                 pace([duration]*6)

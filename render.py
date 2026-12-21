@@ -55,7 +55,7 @@ def background(src):
 def pace(durations):
     # One tempo across the story preserves the speaker's relative phrasing.
     total=sum(durations)
-    target=min(23.0,max(18.0,total))
+    target=min(23.0,max(15.9,total))
     speed=total/target
     if not .93<=speed<=1.08:
         raise ValueError('Rewrite narration to fit without distorting speech')
@@ -117,7 +117,9 @@ def render(data,images,neural=True):
         # timestamp rounding and cumulative padding between successive clips.
         raw=subprocess.check_output(['ffmpeg','-v','error','-i',wav,'-ac','1',
                                      '-ar','48000','-f','s16le','pipe:1'])
-        n=ceil(len(raw)/3200)+3
+        # Allow a short breath after each sentence before slowing speech.
+        pause=max(3,min(13,ceil((18.3-total/speed)*30/len(durations)))) if neural else 3
+        n=ceil(len(raw)/3200)+pause
         if neural and not 54<=n<=156:
             raise ValueError('Rewrite unusually short or long shot')
         size=n*1600*2

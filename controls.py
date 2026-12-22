@@ -4,6 +4,8 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 CHANNEL='UC_Ux2TqFyebU3U1BmGPkW2w'
 BASE='https://www.googleapis.com/youtube/v3/'
@@ -15,8 +17,14 @@ def call(url,body=None,headers=None,method=None):
     if isinstance(body,dict):
         headers['Content-Type']='application/json'
         body=json.dumps(body).encode()
-    with urlopen(Request(url,data=body,headers=headers,method=method),timeout=120) as r:
-        return json.load(r)
+    try:
+        with urlopen(Request(url,data=body,headers=headers,method=method),timeout=120) as r:
+            return json.load(r)
+    except HTTPError as exc:
+        host=urlsplit(url).hostname
+        stage={'oauth2.googleapis.com':'Google OAuth token exchange','www.googleapis.com':'YouTube Data API','youtubeanalytics.googleapis.com':'YouTube Analytics API','api.telegram.org':'Telegram API'}.get(host,'External API')
+        print(f'Authentication/API diagnostic: {stage}, HTTP {exc.code}',flush=True)
+        raise
 
 def connect():
     params={k:env['YT_'+k.upper()] for k in ['client_id','client_secret','refresh_token']}

@@ -1,0 +1,113 @@
+name: Yellowstone documentary (local-model render, no publishing)
+on:
+  push:
+    branches: [render/yellowstone-20261222]
+permissions:
+  contents: read
+concurrency:
+  group: yellowstone-render-20261222
+  cancel-in-progress: false
+jobs:
+  speech:
+    name: Speech shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: yellowstone-film
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Apache-2.0 Kokoro local voice engine
+        run: |
+          mkdir -p tts
+          python -m pip install --disable-pip-version-check kokoro-onnx==0.6.1 soundfile
+          curl -fLsS --retry 2 --max-time 240 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx -o tts/kokoro-v1.0.onnx
+          curl -fLsS --retry 2 --max-time 90 https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin -o tts/voices-v1.0.bin
+      - name: Render original English narration
+        env:
+          SHARD: ${{ matrix.shard }}
+          OMP_NUM_THREADS: '4'
+        run: python synthesize_shard.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yellowstone-voice-${{ matrix.shard }}
+          path: |
+            yellowstone-film/voice/*.wav
+            yellowstone-film/shard-*.json
+          retention-days: 1
+          if-no-files-found: error
+  movie:
+    name: Render, caption and verify Yellowstone
+    needs: speech
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: yellowstone-film
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install free local media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core libfluidsynth3 timgm6mb-soundfont
+          python -m pip install --disable-pip-version-check numpy pillow scipy faster-whisper
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yellowstone-voice-*
+          path: yellowstone-film
+          merge-multiple: true
+      - name: Assemble narration and fetch rights-checked source media
+        run: |
+          python combine_voice.py
+          python github_acquire.py
+      - name: Create original motion graphics and score
+        run: |
+          python animate_geology.py
+          python animations.py
+          python score.py
+          python make_thumbnail.py
+      - name: Render verified source shots and caption the narration
+        run: |
+          set -euo pipefail
+          python captions_github.py > captions-qa.log 2>&1 &
+          caption_pid=$!
+          python render-resume.py | tee render-cuts.log
+          python finalize.py | tee finalize.log
+          wait "$caption_pid"
+      - name: Decode entire film and check duration, gaps, audio, captions
+        run: python verify.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yellowstone-documentary-verified
+          path: |
+            yellowstone-film/Yellowstone-How-Life-Changed-Science.mp4
+            yellowstone-film/Yellowstone-Thumbnail.jpg
+            yellowstone-film/Yellowstone.en.srt
+            yellowstone-film/metadata.json
+            yellowstone-film/QA.json
+            yellowstone-film/contact-sheet.jpg
+            yellowstone-film/SOURCES.md
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: yellowstone-diagnostics
+          path: |
+            yellowstone-film/*.log
+            yellowstone-film/*manifest.json
+            yellowstone-film/QA.json
+            yellowstone-film/caption-qa.json
+          retention-days: 1
+          if-no-files-found: ignore

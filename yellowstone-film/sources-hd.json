@@ -1,0 +1,127 @@
+[
+  {
+    "name": "Wolf (single, collared)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_wolf.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/D774D778-155D-451F-67C1CE5A21818D08/yell-Wolves00094MTS1_1280x720.mp4",
+    "path": "hd/wolf-single-collared.mp4",
+    "bytes": 5599475,
+    "status": "downloaded"
+  },
+  {
+    "name": "Gibbon River (winter)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_gibbonriverwinter.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/45595AF5-155D-451F-6710634C740AA10A/yell-Winter0098MTS_1280x720.mp4",
+    "path": "hd/gibbon-river-winter.mp4",
+    "bytes": 4382010,
+    "status": "downloaded"
+  },
+  {
+    "name": "Gallatin Range (winter)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_gallatinswinter.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/3D81ABF7-155D-451F-679AC6F7245B76A4/yell-Winter00136MTS_1280x720.mp4",
+    "path": "hd/gallatin-range-winter.mp4",
+    "bytes": 5161838,
+    "status": "downloaded"
+  },
+  {
+    "name": "Firehole River (winter)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_fireholewinter.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/8007D5B2-155D-451F-671C117CB0831EE1/yell-Winter00218MTS_1280x720.mp4",
+    "path": "hd/firehole-river-winter.mp4",
+    "bytes": 7001952,
+    "status": "downloaded"
+  },
+  {
+    "name": "Castle Geyser",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_castlegeyser.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/797E8220-155D-451F-678680BB083DE339/yell-UGBasin341A4346MOV1_1280x720.mp4",
+    "path": "hd/castle-geyser.mp4",
+    "bytes": 5625633,
+    "status": "downloaded"
+  },
+  {
+    "name": "Absaroka Range (winter)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_absarokawinter.htm",
+    "status": "no source"
+  },
+  {
+    "name": "Cutthroat Trout",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_cutthroattrout.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/A9E1779E-155D-451F-678DD7B58221E1E8/yell-CTTroutGOPRO104MP4_1280x720.mp4",
+    "path": "hd/cutthroat-trout.mp4",
+    "bytes": 19616951,
+    "status": "downloaded"
+  },
+  {
+    "name": "Sawmill Geyser",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_sawmillgeyser.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/7D9426C2-155D-451F-67C4F10DB688CCF4/yell-UGBasin341A4357MOV_1280x720.mp4",
+    "path": "hd/sawmill-geyser.mp4",
+    "bytes": 6532012,
+    "status": "downloaded"
+  },
+  {
+    "name": "Norris Geyser Basin (telephoto, steam)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_norris1.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/AE5CDB99-155D-451F-67D56CA7FFDC4C3D/yell-Norris00145MTS_1280x720.mp4",
+    "path": "hd/norris-geyser-basin-telephoto-steam.mp4",
+    "bytes": 13051854,
+    "status": "downloaded"
+  },
+  {
+    "name": "Grand Canyon of the Yellowstone (Lower Falls from Lookout Point)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_lowerfalls.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/77B87078-1DD8-B71B-0BF726FF93C0CA13/yell-IMG01622_1280x720.mp4",
+    "path": "hd/grand-canyon-of-the-yellowstone-lower-falls-from-lookout-point.mp4",
+    "bytes": 16867410,
+    "status": "downloaded"
+  },
+  {
+    "name": "Grand Prismatic Spring",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_grandprismatic.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/7E5FFF00-155D-451F-676262A83E6E19C7/yell-MGBasin00547MTS1_1280x720.mp4",
+    "path": "hd/grand-prismatic-spring.mp4",
+    "bytes": 7633712,
+    "status": "downloaded"
+  },
+  {
+    "name": "Fountain Paint Pot",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_mudpots.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/793625B6-155D-451F-6765089EF7D095D1/yell-LGBasin00558MTS_1280x720.mp4",
+    "path": "hd/fountain-paint-pot.mp4",
+    "bytes": 19114049,
+    "status": "downloaded"
+  },
+  {
+    "name": "Fountain Geyser",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_fountaingeyser.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/FEF730F4-155D-451F-675352504BCD06D3/yell-AA140101MXF_1280x720.mp4",
+    "path": "hd/fountain-geyser.mp4",
+    "bytes": 10538824,
+    "status": "downloaded"
+  },
+  {
+    "name": "Clepsydra Geyser",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_clepsydra.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/78AA8315-155D-451F-67E1FD5D77864E6A/yell-LGBasin00563MTS_1280x720.mp4",
+    "path": "hd/clepsydra-geyser.mp4",
+    "bytes": 7187433,
+    "status": "downloaded"
+  },
+  {
+    "name": "Bear (grizzly)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_00451mts.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/DCE37092-155D-451F-67F448AC5DE819B0/yell-GBear00452_1280x720.mp4",
+    "path": "hd/bear-grizzly.mp4",
+    "bytes": 14186221,
+    "status": "downloaded"
+  },
+  {
+    "name": "Bison (summer)",
+    "page": "https://www.nps.gov/yell/learn/photosmultimedia/vl_bisonsummer.htm",
+    "source": "https://www.nps.gov/nps-audiovideo/legacy/yell/FD0F935E-155D-451F-67A73BDD6C247CCC/yell-AA056401MXF_1280x720.mp4",
+    "path": "hd/bison-summer.mp4",
+    "bytes": 2633205,
+    "status": "downloaded"
+  }
+]

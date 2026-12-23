@@ -39,12 +39,15 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.JARVIS_AI }}
           GEMINI_FREE_ONLY: ${{ vars.GEMINI_FREE_ONLY }}
+          JARVIS_UHD_EXPORT: 'yes'
         run: |
           python - <<'PY'
           from factory import build
           import json, pathlib
           try:
+              pathlib.Path('out/short_uhd.mp4').unlink(missing_ok=True)
               duration = build()
+              assert pathlib.Path('out/short_uhd.mp4').stat().st_size > 1000
               out = pathlib.Path('out')
               assert 18 <= duration <= 24
               assert (out/'thumbnail.jpg').stat().st_size > 1000
@@ -60,6 +63,12 @@ jobs:
               print('Draft check stopped', type(e).__name__, str(e) if str(e) in safe else getattr(e,'code',''))
               raise SystemExit(1)
           PY
+      - uses: actions/upload-artifact@v5
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[render-check]') && github.run_attempt == 1 && success()
+        with:
+          name: integrated-private-render
+          path: out/
+          retention-days: 3
   configuration:
     if: github.repository == 'upali-byte/jarvis-video-factory' && !github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

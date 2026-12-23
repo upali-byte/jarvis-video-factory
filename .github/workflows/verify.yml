@@ -8,11 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: python3 research.py
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: |
@@ -25,7 +25,11 @@ jobs:
       - run: python -m unittest discover -v
       - if: hashFiles('factory.py') != ''
         run: python factory.py demo
-      - uses: actions/upload-artifact@v4
+      - name: Verify UHD export from demo (no API or upload)
+        run: |
+          python uhd_export.py out/short.mp4 out/short_uhd.mp4
+          ffprobe -v error -show_entries stream=width,height,codec_name -of json out/short_uhd.mp4
+      - uses: actions/upload-artifact@v5
         with:
           name: museum-test
           path: out/

@@ -176,6 +176,9 @@ def build(test=False,feedback=''):
     d['shots']=[dict(source=record['source'],artwork=record['title'],date=record['date'],
                      evidence=record['notes'],credit=credit,line=line)
                 for (_,record),line in zip(items,d['lines'],strict=True)]
+    from seo_audit import audit
+    with open('seo_report.json', 'w', encoding='utf-8') as report:
+        json.dump(audit(d), report, indent=2, ensure_ascii=False)
     return render(d,images)
 
 if __name__=='__main__':

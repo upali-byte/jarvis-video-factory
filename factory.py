@@ -179,7 +179,11 @@ def build(test=False,feedback=''):
     from seo_audit import audit
     with open('seo_report.json', 'w', encoding='utf-8') as report:
         json.dump(audit(d), report, indent=2, ensure_ascii=False)
-    return render(d,images)
+    duration = render(d,images)
+    if os.getenv('JARVIS_UHD_EXPORT') == 'yes':
+        from uhd_export import export
+        export('out/short.mp4', 'out/short_uhd.mp4')
+    return duration
 
 if __name__=='__main__':
     if sys.argv[1]=='demo':

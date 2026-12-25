@@ -40,7 +40,7 @@ def split_frame(wav,parts,n):
         return sum(abs(x) for x in window)/max(1,len(window))+28*abs(i-center)
     return min(range(max(16,center-6),min(n-16,center+6)+1),key=cost)
 
-def background(src):
+def background(src, scene=0):
     src=ImageOps.exif_transpose(src).convert('RGB')
     frame=ImageOps.fit(src,(1080,1920),method=Image.Resampling.LANCZOS)
     if .51 <= src.width/src.height <= .65:
@@ -48,8 +48,8 @@ def background(src):
     # Preserve the edges of wide artworks and keep them above subtitles.
     bg=frame.filter(ImageFilter.GaussianBlur(55))
     bg=Image.blend(bg,Image.new('RGB',bg.size,'#0b1016'),.59)
-    art=ImageOps.contain(src,(976,990),method=Image.Resampling.LANCZOS)
-    bg.paste(art,((1080-art.width)//2,645-art.height//2))
+    art=ImageOps.contain(src,(1040,1320 if scene%3!=1 else 1150),method=Image.Resampling.LANCZOS)
+    bg.paste(art,((1080-art.width)//2,720-art.height//2))
     return bg
 
 def pace(durations):
@@ -65,7 +65,7 @@ def overlay(label,cover=False):
     im=Image.new('RGBA',(1080,1920))
     d=ImageDraw.Draw(im)
     for y in range(1920):
-        d.line((0,y,1080,y),fill=(10,12,16,int(195*max(0,1-abs(y-1280)/560))))
+        d.line((0,y,1080,y),fill=(10,12,16,int(195*max(0,1-abs(y-(1280 if cover else 1480))/480))))
     def line(y,s,font,size,color):
         while True:
             ft=ImageFont.truetype(font+'.ttf',size)
@@ -74,10 +74,11 @@ def overlay(label,cover=False):
         d.text((507,y),s,anchor='mm',fill=color,font=ft,stroke_width=2,stroke_fill='#131313')
     if cover:
         line(1100,'T H E   3 0 0 0   Y E A R   M I N D','DejaVuSans-Bold',28,'#f6c981')
-    d.rectangle((444,1158,570,1162),fill='#f6c981')
+    if cover:
+        d.rectangle((444,1158,570,1162),fill='#f6c981')
     lines=textwrap.wrap(label,16 if cover else 21,break_long_words=False,break_on_hyphens=False)
     for i,s in enumerate(lines):
-        line(1240+i*(106 if cover else 88),s,'DejaVuSerif-Bold',92 if cover else 70,'#fff8e7')
+        line((1240 if cover else 1430)+i*(106 if cover else 88),s,'DejaVuSerif-Bold',92 if cover else 70,'#fff8e7')
     return im
 
 def render(data,images,neural=True):
@@ -127,9 +128,9 @@ def render(data,images,neural=True):
         end=offset+n/30
         parts=phrases(words)
         bounds=[0,n] if len(parts)==1 else [0,split_frame(wav,parts,n),n]
-        background(img).save('shot.png')
+        background(img,i).save('shot.png')
         # Camera motion belongs to the photograph only. Keep lettering stationary.
-        z=f'1.05-on*0.05/{n}' if i%2 else f'1+on*0.05/{n}'
+        z=f'1.08-0.08*(1-cos(PI*on/{n}))/2' if i%2 else f'1+0.08*(1-cos(PI*on/{n}))/2'
         x='(iw-iw/zoom)/2'
         if i%3==1:
             z='1.06'

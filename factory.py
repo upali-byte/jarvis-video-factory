@@ -155,13 +155,26 @@ def build(test=False,feedback=''):
                 'Use only the supplied evidence. '+feedback)
         for attempt in range(2):
             try:
-                raw=gemini(prompt,[x[1] for x in items[:6]])
+                raw=gemini(prompt,[dict(record_id=i+1, **x[1]) for i,x in enumerate(items[:6])])
                 d={k:raw[k] for k in ('title','cover','description','tags','lines')}
                 if isinstance(d['lines'],list) and all(isinstance(x,str) for x in d['lines']):
                     d['lines']=[' '.join(x.split()) for x in d['lines']]
                     print('Draft word counts',[len(x.split()) for x in d['lines']])
                 validate(d)
                 order=story_order(raw['order'],d['lines'])
+                # Independent editorial review before mutating the source order.
+                scenes=[dict(record_id=i+1, narration=line, record=items[i][1])
+                        for i,line in zip(order,d['lines'],strict=True)]
+                review=gemini(
+                    'Act as a skeptical independent museum fact checker. Review each scene against its own record, not adjacent records. Reject mismatched named people, objects, unsupported claims, or a final line that does not answer the opening question. Return JSON object with checks: exactly six objects with record_id, supported (boolean), reason (string), and payoff (boolean at top level). Uncertain evidence must be rejected.',
+                    dict(scenes=scenes))
+                checks=review.get('checks',[]) if isinstance(review,dict) else []
+                if (not isinstance(checks,list) or len(checks)!=6
+                    or any(not isinstance(c,dict) or type(c.get('record_id')) is not int
+                           or c.get('supported') is not True for c in checks)
+                    or [c['record_id'] for c in checks]!=[i+1 for i in order]
+                    or review.get('payoff') is not True):
+                    raise ValueError('Editorial evidence check failed')
                 items=[items[i] for i in order]
                 images=[images[i] for i in order]
                 break
@@ -172,12 +185,15 @@ def build(test=False,feedback=''):
     validate(d)
     d['description']+='\n\nImages and records · '+credit+'\n'+'\n'.join(x['source'] for _,x in items[:6])+'\n#Shorts #History'
     d['mode']='calibration' if test else 'draft'
+    if not test:
+        d['editorial_review']=review
     d['created_utc']=datetime.now(timezone.utc).isoformat()
     d['shots']=[dict(source=record['source'],artwork=record['title'],date=record['date'],
                      evidence=record['notes'],credit=credit,line=line)
                 for (_,record),line in zip(items,d['lines'],strict=True)]
     from seo_audit import audit
-    with open('seo_report.json', 'w', encoding='utf-8') as report:
+    os.makedirs('out',exist_ok=True)
+    with open('out/seo_report.json', 'w', encoding='utf-8') as report:
         json.dump(audit(d), report, indent=2, ensure_ascii=False)
     duration = render(d,images)
     if os.getenv('JARVIS_UHD_EXPORT') == 'yes':

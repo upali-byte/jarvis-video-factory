@@ -1,5 +1,5 @@
 """Channel-bound private uploads and Telegram approval. No private data to CI logs."""
-import json, os, re, sys, time
+import hashlib, json, os, re, sys, time
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
@@ -11,6 +11,7 @@ CHANNEL='UC_Ux2TqFyebU3U1BmGPkW2w'
 BASE='https://www.googleapis.com/youtube/v3/'
 MARK='JarvisReview3000'
 env=os.environ
+from release_qc import TAG_PREFIX, package_digest, require_release
 
 def call(url,body=None,headers=None,method=None):
     headers=dict(headers or {})
@@ -77,15 +78,21 @@ def guard_upload(headers,d):
 def upload(headers):
     d=json.loads(Path('out/episode.json').read_text())
     guard_upload(headers,d)
-    body=dict(snippet=dict(title=d['title'],description=d['description'],tags=d['tags']+[MARK],categoryId='27',defaultLanguage='en'),
+    data=Path('out/short.mp4').read_bytes()
+    artifact=hashlib.sha256(data).hexdigest()
+    body=dict(snippet=dict(title=d['title'],description=d['description'],tags=d['tags']+[MARK,TAG_PREFIX+artifact],categoryId='27',defaultLanguage='en'),
               status=dict(privacyStatus='private'))
+    package=package_digest('out',body['snippet'])
     url='https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false'
     req=Request(url,json.dumps(body).encode(),dict(headers,**{'Content-Type':'application/json','X-Upload-Content-Type':'video/mp4'}))
     with urlopen(req,timeout=45) as r: target=r.headers['Location']
     if not target.startswith('https://www.googleapis.com/'): raise ValueError('Unexpected upload host')
-    video=call(target,Path('out/short.mp4').read_bytes(),dict(headers,**{'Content-Type':'video/mp4'}),'PUT')
+    video=call(target,data,dict(headers,**{'Content-Type':'video/mp4'}),'PUT')
     if video['snippet']['channelId']!=CHANNEL or video['status']['privacyStatus']!='private':
         raise RuntimeError('Upload verification failed')
+    if TAG_PREFIX+artifact not in video['snippet'].get('tags',[]) or package_digest('out',video['snippet'])!=package:
+        raise RuntimeError('Private upload receipt could not be bound')
+    Path('out/upload_receipt.json').write_text(json.dumps(dict(video_id=video['id'],artifact_sha256=artifact,package_sha256=package)))
     return video['id']
 
 def schedule(headers,vid,when):
@@ -99,6 +106,7 @@ def schedule(headers,vid,when):
     if (v['snippet']['channelId']!=CHANNEL or MARK not in v['snippet'].get('tags',[])
         or s['privacyStatus']!='private' or s.get('publishAt') or s['uploadStatus']!='processed'):
         raise ValueError('Ineligible draft')
+    require_release('out',vid,v['snippet'])
     status={k:s[k] for k in ['privacyStatus','license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia'] if k in s}
     status['publishAt']=moment.isoformat()
     call(BASE+'videos?part=status',dict(id=vid,status=status),headers,'PUT')

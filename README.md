@@ -35,3 +35,43 @@ With CHANNEL_ENABLED=yes the channel workflow takes over and the preview-only co
 ## Review evidence
 
 The public museum-test artifact contains only the calibration cut. A push to main whose commit message starts with [render-check] also exercises a Gemini draft on the runner when the free-only flag is verified. No generated draft is uploaded by that test. The runner checks decoded video for black intervals, long silence, stream lengths and cue coverage. quality.json contains the measurements. episode.json maps each shot to its museum record and spoken line. Split captions use approximate low-energy boundaries, not word-level transcription. Review pronunciation, composition, timing and factual accuracy before release.
+
+### Ten-pass release QC (mandatory, fail closed)
+
+Private review uploads remain private; scheduling requires a release-evidence
+package. The eleven-step distinction is intentional: upload for review, then ten
+independent category inspections. Do not publish a private video if the package
+is missing or incomplete. The validator is a gate, not a creative reviewer.
+
+On the trusted workstation holding the exact uploaded render and all private
+review material, run `python release_qc.py init out PRODUCER_NAME` after a private
+upload produces `out/upload_receipt.json`. This creates **PENDING** checks, not
+passes. Review the actual video and full audio. For every check, record a
+meaningful finding and one or more relative evidence file paths with their
+SHA-256 digests (e.g. `{"path":"evidence/audio.json","sha256":"..."}`). The template specifies appropriate review methods (machine measurement, source review, human listening, human viewing, platform review, editorial or independent review). Acoustic metrics do not substitute for listening, and monetization review requires platform evidence. Evidence
+can be factual citations, trend measurements, actual frame/audio inspection
+logs, documented license checks, or a signed listen/watch review. Only mark a
+check VERIFIED once that evidence is actually inspected. For each round record
+the actual reviewer, critical defect count, and evidence-supported integer
+score 0–10. No invented scores, no treating unverified or inapplicable claims
+as passes without documenting the actual check. Total must be 95/100 or higher,
+with zero critical defects and every round PASS. QC10 must be completed by a
+reviewer independent of the producer and all earlier reviewers, and bind
+prior rounds through `release_qc.digest({k: report["rounds"][k] for k in
+release_qc.ROUNDS if k != "QC10"})` as `prior_reviews_sha256`.
+
+Any re-render or package change invalidates the receipt/reviews. Re-upload the
+corrected render privately (subject to existing duplicate checks), and review
+again. A change to any prior review invalidates QC10. No stale pass may carry
+forward. Remote release metadata must match the exact uploaded package binding.
+This verifier checks hashes, completeness and reviewer separation; it cannot
+establish that a person's findings are truthful. Actual audible/visual and
+editorial inspection remains essential. A missing or unverified check blocks.
+
+Keep the upload receipt, final render, all evidence and release report in
+private local storage. This repository and its Actions artifacts are public:
+never commit or publish private QC artifacts, renders or credentials. The
+existing ephemeral scheduled runner does not have protected persistence for
+this package across runs; its schedule command will fail closed until a trusted
+private runner has materialized the full matching package. No automatic
+public release or bypass is added. The owner can still inspect private drafts.

@@ -75,3 +75,29 @@ existing ephemeral scheduled runner does not have protected persistence for
 this package across runs; its schedule command will fail closed until a trusted
 private runner has materialized the full matching package. No automatic
 public release or bypass is added. The owner can still inspect private drafts.
+
+**Packaging QC (schema 2).** QC09 must separately verify the thumbnail at a
+small mobile preview size (readable, accurate and compelling, with no clipped
+text); the actual title and description match the story, with no unsupported
+claims or misleading clickbait; each tag is relevant, unique and not spam;
+source links, footage/image/music rights and required credits are complete;
+AI/reconstruction disclosures are accurate and present where applicable; and
+platform upload settings, the actual selected platform thumbnail, and
+monetization are reviewed. Do not infer a custom thumbnail is active from a
+local JPG: inspect the actual private upload and save proof. For Shorts,
+verify the selected cover/frame if a custom image is unsupported. A genuinely
+inapplicable AI disclosure needs an evidence-backed finding explaining why.
+The validator checks basic metadata limits and duplicates in addition to
+requiring all individual packaging findings. It does not predict ranking.
+
+For QC09 and QC10, set `platform_settings_sha256` to the output of
+`release_qc.settings_digest(status)` using the actual current YouTube
+`videos.list(part="snippet,status")` status for the private upload. Record
+evidence of the processed private state, license, audience designation,
+synthetic-media disclosure and embedding/public-stat settings. Missing,
+unknown or changed settings block release; inspect and resolve on the
+platform, then re-review QC09 and QC10. Reviewers must also verify the
+platform thumbnail and disclosure settings with screenshot or equivalent
+private evidence. A platform settings readback is not evidence of visual
+thumbnail quality, and a local preview is not proof it was set on YouTube.
+No platform or metadata settings are changed by the QC validator.

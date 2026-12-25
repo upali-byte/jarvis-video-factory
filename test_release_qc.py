@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from release_qc import ROUNDS, TAG_PREFIX, PACKAGE_FILES, sha, digest, package_digest, init, require_release
+from release_qc import ROUNDS, TAG_PREFIX, PACKAGE_FILES, sha, digest, package_digest, init, require_release, settings_digest
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
@@ -14,7 +14,10 @@ class ReleaseTests(unittest.TestCase):
         for name in (*PACKAGE_FILES, "short.mp4"):
             (self.root/name).write_bytes(b"synthetic fixture, not an inspection or actual media")
         self.artifact = sha(self.root/"short.mp4")
-        self.snippet = {"title":"fixture","description":"fixture","tags":[TAG_PREFIX+self.artifact]}
+        self.snippet = {"title":"fixture","description":"fixture","tags":["history",TAG_PREFIX+self.artifact]}
+        self.status = {"privacyStatus":"private","uploadStatus":"processed","license":"youtube",
+                       "embeddable":True,"publicStatsViewable":True,
+                       "selfDeclaredMadeForKids":False,"containsSyntheticMedia":False}
         package = package_digest(self.root, self.snippet)
         (self.root/"upload_receipt.json").write_text(json.dumps({
             "video_id":self.video,"artifact_sha256":self.artifact,"package_sha256":package}))
@@ -31,13 +34,15 @@ class ReleaseTests(unittest.TestCase):
                 p.write_text(f"Synthetic evidence logic test only {key} {name}")
                 r["checks"][name].update(status="VERIFIED", finding="Synthetic logic test only",
                     evidence=[{"path":p.name,"sha256":sha(p)}])
+        for key in ("QC09","QC10"):
+            self.report["rounds"][key]["platform_settings_sha256"]=settings_digest(self.status)
         self.bind()
     def bind(self):
         self.report["rounds"]["QC10"]["prior_reviews_sha256"] = digest({
             k:v for k,v in self.report["rounds"].items() if k!="QC10"})
         self.write()
     def verify(self):
-        return require_release(self.root,self.video,self.snippet)
+        return require_release(self.root,self.video,self.snippet,self.status)
     def block(self):
         with self.assertRaises(ValueError): self.verify()
     def test_pending(self): self.block()
@@ -91,3 +96,35 @@ class ReleaseTests(unittest.TestCase):
         self.fixture_pass(); self.snippet["tags"]=[]; self.block()
     def test_reused_wrong_video(self):
         self.fixture_pass(); self.video="abcdefghijl"; self.block()
+
+    def test_packaging_pending_each(self):
+        self.fixture_pass()
+        for name in ("mobile_thumbnail_legibility","title_description_truth_alignment",
+                     "tag_relevance_no_spam","source_rights_credits",
+                     "ai_reconstruction_disclosures","upload_settings","platform_thumbnail_check"):
+            check = self.report["rounds"]["QC09"]["checks"][name]
+            check["status"] = "PENDING"
+            self.bind(); self.block()
+            check["status"] = "VERIFIED"
+            self.bind()
+        self.assertEqual(self.verify(),100)
+    def test_upload_setting_changed(self):
+        self.fixture_pass()
+        self.status["containsSyntheticMedia"]=True; self.block()
+    def test_audience_setting_missing(self):
+        self.fixture_pass()
+        del self.status["selfDeclaredMadeForKids"]; self.block()
+    def test_old_schema_rejected(self):
+        self.fixture_pass()
+        self.report["schema"]=1; self.write(); self.block()
+    def test_invalid_metadata_direct(self):
+        from release_qc import verify_packaging_fields
+        for item in (
+            dict(self.snippet, title=""),
+            dict(self.snippet, description=""),
+            dict(self.snippet, tags=[" history"]),
+            dict(self.snippet, tags=["history","History"]),
+            dict(self.snippet, tags=["x"*498,"a b"]),
+            dict(self.snippet, tags=[TAG_PREFIX+self.artifact]),
+        ):
+            with self.assertRaises(ValueError): verify_packaging_fields(item)

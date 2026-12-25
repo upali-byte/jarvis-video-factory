@@ -106,7 +106,7 @@ def schedule(headers,vid,when):
     if (v['snippet']['channelId']!=CHANNEL or MARK not in v['snippet'].get('tags',[])
         or s['privacyStatus']!='private' or s.get('publishAt') or s['uploadStatus']!='processed'):
         raise ValueError('Ineligible draft')
-    require_release('out',vid,v['snippet'])
+    require_release('out',vid,v['snippet'],s)
     status={k:s[k] for k in ['privacyStatus','license','embeddable','publicStatsViewable','selfDeclaredMadeForKids','containsSyntheticMedia'] if k in s}
     status['publishAt']=moment.isoformat()
     call(BASE+'videos?part=status',dict(id=vid,status=status),headers,'PUT')

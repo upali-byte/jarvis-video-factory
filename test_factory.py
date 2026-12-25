@@ -37,7 +37,7 @@ class Tests(unittest.TestCase):
         with patch.object(c,'require_release') as qc, patch.object(c,'call',side_effect=[dict(items=[v]),{},dict(items=[after])]) as api:
             c.schedule({},'abcdefghijk','2099-01-01T10:00Z')
             self.assertEqual(api.call_args_list[1].args[-1],'PUT')
-            qc.assert_called_once_with('out','abcdefghijk',v['snippet'])
+            qc.assert_called_once_with('out','abcdefghijk',v['snippet'],status)
         with patch.object(c,'require_release',side_effect=ValueError('missing evidence')), patch.object(c,'call',return_value=dict(items=[v])) as api:
             with self.assertRaises(ValueError): c.schedule({},'abcdefghijk','2099-01-01T10:00Z')
             self.assertEqual(api.call_count,1)

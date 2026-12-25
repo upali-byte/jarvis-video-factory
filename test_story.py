@@ -44,15 +44,27 @@ class StoryTests(unittest.TestCase):
                'Those letters spell the artist’s initials.']
         draft=dict(title='Test',cover='Small mark',description='Test only',
                    tags=['art','mark','bird'],lines=lines,order=[6,3,1,2,5,4])
+        review=dict(checks=[dict(record_id=i,supported=True,reason='fixture') for i in draft['order']],payoff=True)
         with patch('factory.research',return_value={'art':[('IN',1)]}), \
              patch('factory.collection',return_value=(records,'sample',list(range(6)))), \
-             patch('factory.gemini',side_effect=[[dict(trend='art',query='India')],draft]), \
+             patch('factory.gemini',side_effect=[[dict(trend='art',query='India')],draft,review]), \
              patch('factory.render') as render:
             build()
         data,images=render.call_args.args
         self.assertEqual(images,[5,2,0,1,4,3])
         self.assertEqual([s['artwork'] for s in data['shots']],list(map(str,images)))
         self.assertEqual([s['line'] for s in data['shots']],lines)
+        self.assertEqual(data['editorial_review'],review)
+        from copy import deepcopy
+        rejected=deepcopy(review)
+        rejected['checks'][0]['supported']=False
+        with patch('factory.research',return_value={'art':[('IN',1)]}), \
+             patch('factory.collection',return_value=(records,'sample',list(range(6)))), \
+             patch('factory.gemini',side_effect=[[dict(trend='art',query='India')],draft,rejected,draft,rejected]), \
+             patch('factory.render') as blocked_render:
+            with self.assertRaisesRegex(ValueError,'Editorial evidence check failed'):
+                build()
+            blocked_render.assert_not_called()
 
     def test_transient_model_retry_only(self):
         from unittest.mock import patch

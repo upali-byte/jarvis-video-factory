@@ -34,9 +34,13 @@ class Tests(unittest.TestCase):
         status=dict(privacyStatus='private',uploadStatus='processed')
         v=dict(snippet=dict(channelId=c.CHANNEL,tags=[c.MARK]),status=status)
         after=dict(v,status=dict(status,publishAt='2099-01-01T10:00:00Z'))
-        with patch.object(c,'call',side_effect=[dict(items=[v]),{},dict(items=[after])]) as api:
+        with patch.object(c,'require_release') as qc, patch.object(c,'call',side_effect=[dict(items=[v]),{},dict(items=[after])]) as api:
             c.schedule({},'abcdefghijk','2099-01-01T10:00Z')
             self.assertEqual(api.call_args_list[1].args[-1],'PUT')
+            qc.assert_called_once_with('out','abcdefghijk',v['snippet'],status)
+        with patch.object(c,'require_release',side_effect=ValueError('missing evidence')), patch.object(c,'call',return_value=dict(items=[v])) as api:
+            with self.assertRaises(ValueError): c.schedule({},'abcdefghijk','2099-01-01T10:00Z')
+            self.assertEqual(api.call_count,1)
         for item in (after,dict(v,snippet=dict(channelId='wrong')),dict(v,status=dict(status,privacyStatus='public'))):
             with patch.object(c,'call',return_value=dict(items=[item])) as api:
                 with self.assertRaises(ValueError): c.schedule({},'abcdefghijk','2099-01-01T10:00Z')
